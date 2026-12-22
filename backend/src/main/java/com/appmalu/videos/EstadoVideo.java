@@ -1,0 +1,5 @@
+package com.appmalu.videos;
+
+public enum EstadoVideo {
+	SUBIENDO, SUBIDO, PREPARANDO, TRANSCRIBIENDO, LISTO_PARA_REVISAR, RENDERIZANDO, TERMINADO, ERROR
+}

@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: appmalu
+  config:
+    # El .env vive en la raíz del repo; se busca también desde backend/.
+    import: "optional:file:./.env[.properties],optional:file:../.env[.properties]"
+  datasource:
+    url: jdbc:postgresql://localhost:${DB_PORT:5432}/${DB_NAME:appmalu}
+    username: ${DB_USER:appmalu}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 5
+
+server:
+  # Solo esta PC. Desde el celular se llega por Tailscale, que reenvía a este puerto.
+  address: 127.0.0.1
+  port: ${APP_PORT:8095}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

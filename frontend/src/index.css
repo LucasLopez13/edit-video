@@ -1,0 +1,64 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/gabarito';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+
+/* Birome sobre papel, y resaltador para lo activo: el mismo gesto que la palabra
+   resaltada de los subtítulos. El amarillo se usa solo para eso. */
+@theme {
+  --color-papel: #eef2fb;
+  --color-hoja: #ffffff;
+  --color-tinta: #18204f;
+  --color-tinta-suave: #525b86;
+  --color-birome: #2438c9;
+  --color-resaltador: #ffe14d;
+  --color-corrector: #c22f4e;
+  --font-titulo: 'Gabarito Variable', sans-serif;
+  --font-texto: 'Atkinson Hyperlegible Next Variable', sans-serif;
+}
+
+@layer base {
+  html {
+    background: var(--color-papel);
+    color: var(--color-tinta);
+    font-family: var(--font-texto);
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-birome);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+}
+
+/* Trazo de resaltador: apenas inclinado y más corto que la línea. */
+@utility resaltado {
+  background: linear-gradient(
+      176deg,
+      transparent 18%,
+      var(--color-resaltador) 19%,
+      var(--color-resaltador) 84%,
+      transparent 85%
+    )
+    no-repeat;
+  padding-inline: 0.18em;
+  margin-inline: -0.18em;
+}
+
+@keyframes pasar-resaltador {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+.palabra-activa {
+  animation: pasar-resaltador 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palabra-activa {
+    animation: none;
+  }
+}

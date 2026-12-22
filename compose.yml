@@ -1,0 +1,22 @@
+# Solo para desarrollo. En la PC de casa se usa PostgreSQL instalado en Windows.
+name: appmalu
+services:
+  db:
+    image: postgres:17
+    container_name: appmalu-db
+    environment:
+      POSTGRES_DB: ${DB_NAME:-appmalu}
+      POSTGRES_USER: ${DB_USER:-appmalu}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+    command: postgres -c shared_buffers=256MB -c max_connections=20
+    mem_limit: 768m
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      retries: 20
+volumes:
+  db:
