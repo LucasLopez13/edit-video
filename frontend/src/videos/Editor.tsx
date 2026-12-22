@@ -11,7 +11,10 @@ import {
   type Video,
   verRevision,
 } from './api';
+import { avisar } from '../comun/avisos';
 import { BOTON_BORDE, BOTON_LLENO } from '../comun/botones';
+import { DeVideo } from '../comun/Esqueleto';
+import { automaticos } from './automaticos';
 import { AjustesSticker, PanelStickers } from './PanelStickers';
 import { nuevo } from './stickers';
 import { aOriginal, enParrafos, aFinal, reloj } from './tiempos';
@@ -52,6 +55,8 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
   /** Lo último que eligió, aunque todavía no se haya guardado. */
   const edicion = useRef<Edicion | null>(null);
   const pendiente = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Siempre la última versión: el aviso puede tocarse después de otros cambios. */
+  const volver = useRef<(lista: Sticker[]) => void>(() => {});
 
   useEffect(() => {
     const control = new AbortController();
@@ -95,7 +100,7 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
     return fallo ? (
       <p role="alert" className="text-lg text-corrector">{fallo}</p>
     ) : (
-      <p role="status" className="text-lg text-tinta-suave">Abriendo el video…</p>
+      <DeVideo />
     );
   }
 
@@ -124,6 +129,35 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
     setElegido(stickers.length);
     // En el celular la vista previa queda arriba, fuera de la pantalla.
     v?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
+
+  /** Para deshacer: vuelve a los que había, aunque ya se hayan guardado los nuevos. */
+  const reemplazar = (lista: Sticker[], aviso: string, dibujo: string, detalle?: string) => {
+    const antes = stickers;
+    cambiarStickers(lista);
+    setElegido(-1);
+    avisar(aviso, { dibujo, detalle, acciones: [{ texto: 'Deshacer', alTocar: () => volver.current(antes) }] });
+  };
+  volver.current = (lista) => {
+    cambiarStickers(lista);
+    setElegido(-1);
+  };
+
+  const ponerAutomaticos = () => {
+    const nuevos = automaticos(revision.palabras, revision.tramos, revision.duracionFinal, stickers);
+    if (nuevos.length === 0) {
+      avisar(stickers.length ? 'No encontré lugar para más' : 'No encontré palabras para ilustrar', {
+        dibujo: 'lupa',
+        detalle: 'Podés poner los que quieras a mano.',
+      });
+      return;
+    }
+    reemplazar(
+      [...stickers, ...nuevos],
+      nuevos.length === 1 ? 'Puse 1 sticker' : `Puse ${nuevos.length} stickers`,
+      'brillos',
+      'Van con lo que decís. Mirá la vista previa: los podés mover, cambiar o sacar.',
+    );
   };
 
   const abrirSticker = (n: number) => {
@@ -219,7 +253,15 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
           </span>
         </Opciones>
 
-        <PanelStickers stickers={stickers} tramos={revision.tramos} elegido={elegido} alPoner={ponerSticker} alAbrir={abrirSticker} />
+        <PanelStickers
+          stickers={stickers}
+          tramos={revision.tramos}
+          elegido={elegido}
+          alPoner={ponerSticker}
+          alAbrir={abrirSticker}
+          alAutomatico={ponerAutomaticos}
+          alSacarTodos={() => reemplazar([], 'Saqué todos los stickers', 'si')}
+        />
 
         <section aria-label="Lo que se dijo">
           <h2 className="mb-1 font-titulo text-2xl font-semibold">Texto</h2>
@@ -235,7 +277,9 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
                 type="button"
                 className={BOTON_BORDE}
                 onClick={() => {
-                  agregarAlGlosario(sugerida).catch(() => setFallo('No se pudo sumar al glosario.'));
+                  agregarAlGlosario(sugerida)
+                    .then(() => avisar(`Sumaste "${sugerida}" al glosario`, { dibujo: 'libros' }))
+                    .catch(() => setFallo('No se pudo sumar al glosario.'));
                   setSugerida('');
                 }}
               >

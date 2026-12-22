@@ -29,7 +29,7 @@ function servidor(rutas: Record<string, () => Response>) {
   return enviados;
 }
 
-const materia = { id: 1, nombre: 'Evolutiva', periodo: null, enfoque: null, materiales: 1 };
+const materia = { id: 1, nombre: 'Evolutiva', periodo: null, enfoque: null, materiales: 1, porRevisar: 2 };
 const material = (extra: object) => ({ id: 5, materiaId: 1, titulo: 'Programa', tipo: 'PROGRAMA', paginas: 3, error: null, ...extra });
 const idea = { id: 7, materiaId: 1, materia: 'Evolutiva', titulo: 'El osito', angulo: 'MITO', descripcion: 'Qué es.', unidad: 'Unidad 2', estado: 'SUGERIDA' };
 const detalle = (extra: object = {}) => ({ materia, materiales: [], ideas: [], terminos: [], ...extra });
@@ -79,7 +79,7 @@ test('espera a que la IA termine de leer y muestra qué encontró', async () => 
 test('guarda una idea y resuelve los términos de a uno o todos', async () => {
   const enviados = servidor({
     'GET /api/materias/1': () =>
-      responder(detalle({ ideas: [idea], terminos: [{ id: 1, termino: 'holding' }, { id: 2, termino: 'Spitz' }, { id: 3, termino: 'handling' }] })),
+      responder(detalle({ materiales: [material({ estado: 'LISTO' })], ideas: [idea], terminos: [{ id: 1, termino: 'holding' }, { id: 2, termino: 'Spitz' }, { id: 3, termino: 'handling' }] })),
     'PATCH /api/ideas/7': () => responder({ ...idea, estado: 'GUARDADA' }),
     'POST /api/glosario/1/rechazar': () => new Response(null, { status: 204 }),
     'POST /api/glosario/2/aprobar': () => new Response(null, { status: 204 }),
@@ -88,10 +88,12 @@ test('guarda una idea y resuelve los términos de a uno o todos', async () => {
   abrir('/cursada/1');
   fireEvent.click(await screen.findByRole('button', { name: 'Guardar' }));
   await vi.waitFor(() => expect(screen.queryByText('El osito')).toBeNull());
+  expect(screen.getByText('Idea guardada')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^Palabras/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Descartar holding' }));
   await vi.waitFor(() => expect(screen.queryByText('holding')).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: 'Sumar todas' }));
-  await vi.waitFor(() => expect(screen.queryByText('Palabras para el glosario')).toBeNull());
+  await vi.waitFor(() => expect(screen.getByText('No hay palabras nuevas')).toBeTruthy());
   expect(enviados.map(([r]) => r)).toEqual([
     'PATCH /api/ideas/7',
     'POST /api/glosario/1/rechazar',
@@ -115,9 +117,8 @@ test('sube un PDF y, si está escaneado, muestra la explicación', async () => {
 });
 
 test('en el banco se anota, se marca como grabada y se borra', async () => {
-  vi.stubGlobal('confirm', () => true);
   const propia = { ...idea, id: 9, materia: null, unidad: null, titulo: 'Mi idea', descripcion: '', estado: 'GUARDADA' };
-  servidor({
+  const enviados = servidor({
     'GET /api/ideas': () => responder([]),
     'POST /api/ideas': () => responder(propia, 201),
     'PATCH /api/ideas/9': () => responder({ ...propia, estado: 'GRABADA' }),
@@ -130,5 +131,22 @@ test('en el banco se anota, se marca como grabada y se borra', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Marcar como grabada' }));
   expect(await screen.findByText('ya grabada')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Borrar' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByText('Mi idea'), 'al cancelar no se borra').toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Borrar' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Borrar idea' }));
   await vi.waitFor(() => expect(screen.queryByText('Mi idea')).toBeNull());
+  expect(enviados.filter(([r]) => r.startsWith('DELETE'))).toHaveLength(1);
+});
+
+test('las materias son cuadernos que avisan si hay ideas nuevas', async () => {
+  servidor({ 'GET /api/materias': () => responder([materia]), 'GET /api/metricas': () => responder({ porGrabar: 3 }) });
+  abrir('/cursada');
+  expect(screen.getByText('Cargando tus materias…')).toBeTruthy();
+  const cuaderno = await screen.findByRole('link', { name: /Evolutiva/ });
+  expect(cuaderno.textContent).toContain('2 ideas nuevas');
+  expect(await screen.findByText('Tenés 3 para grabar')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar materia' }));
+  expect(screen.getByRole('dialog', { name: 'Nueva materia' })).toBeTruthy();
 });

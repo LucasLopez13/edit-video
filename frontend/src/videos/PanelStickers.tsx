@@ -1,5 +1,6 @@
 import type { Sticker, Tramo } from './api';
-import { BOTON_TEXTO } from '../comun/botones';
+import { Sparkles } from 'lucide-react';
+import { BOTON_BORDE, BOTON_TEXTO } from '../comun/botones';
 import { acomodar, CARTELES, DIBUJOS, imagen, MAXIMO_STICKERS, nombreDe } from './stickers';
 import { aFinal, reloj } from './tiempos';
 
@@ -10,22 +11,30 @@ export function PanelStickers({
   elegido,
   alPoner,
   alAbrir,
+  alAutomatico,
+  alSacarTodos,
 }: {
   stickers: Sticker[];
   tramos: Tramo[];
   elegido: number;
   alPoner: (nombre: string) => void;
   alAbrir: (n: number) => void;
+  alAutomatico: () => void;
+  alSacarTodos: () => void;
 }) {
   const lleno = stickers.length >= MAXIMO_STICKERS;
   const opcion = 'grid cursor-pointer place-items-center rounded-xl p-1.5 hover:bg-hoja active:bg-hoja disabled:cursor-default disabled:opacity-40';
   return (
     <section aria-label="Stickers">
-      <h2 className="mb-1 font-titulo text-2xl font-semibold">Stickers</h2>
+      <h2 className="mb-3 font-titulo text-2xl font-semibold">Stickers</h2>
+      <button type="button" disabled={lleno} onClick={alAutomatico} className={`${BOTON_BORDE} mb-3 disabled:cursor-default disabled:opacity-40`}>
+        <Sparkles aria-hidden size={22} />
+        Poner automáticos
+      </button>
       <p className="mb-3 max-w-[50ch] leading-relaxed text-tinta-suave">
         {lleno
           ? `Ya hay ${MAXIMO_STICKERS}, que es el máximo. Para poner otro, quitá alguno.`
-          : 'Pausá la vista previa donde lo quieras y tocá uno. Después arrastralo sobre el video.'}
+          : 'O elegilos vos: pausá la vista previa donde lo quieras, tocá uno y arrastralo sobre el video.'}
       </p>
       <div className="flex flex-wrap gap-x-1">
         {CARTELES.map((s) => (
@@ -71,6 +80,9 @@ export function PanelStickers({
                 </li>
               ))}
           </ul>
+          <button type="button" onClick={alSacarTodos} className={`${BOTON_TEXTO} mt-1`}>
+            Sacar todos
+          </button>
         </>
       )}
     </section>

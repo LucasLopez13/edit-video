@@ -1,14 +1,17 @@
 import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { avisar, avisarError, confirmar } from '../comun/avisos';
+import { Esqueleto, Hueso, Renglones } from '../comun/Esqueleto';
 import { Pantalla, Vacio } from '../comun/Pantalla';
 import { borrarVideo, enProceso, ESTADOS, listarVideos, reintentarVideo, type Video } from './api';
-import { Metricas } from './Metricas';
+import { Metricas, MetricasHueso } from './Metricas';
 import { MuestraSubtitulos } from './MuestraSubtitulos';
 import { BOTON_BORDE, BOTON_LLENO } from '../comun/botones';
 import { AvisoSistema } from './AvisoSistema';
 import { PanelSubida } from './PanelSubida';
 import { useSubida, useTerminadas } from './subida';
+import { observar, olvidar } from './vigia';
 
 type Carga = { fase: 'cargando' } | { fase: 'error' } | { fase: 'lista'; videos: Video[] };
 
@@ -26,7 +29,10 @@ export function PantallaVideos() {
     // Con la lista ya en pantalla se actualiza sin parpadear.
     setCarga((c) => (c.fase === 'lista' ? c : { fase: 'cargando' }));
     listarVideos(signal)
-      .then((videos) => setCarga({ fase: 'lista', videos }))
+      .then((videos) => {
+        observar(videos);
+        setCarga({ fase: 'lista', videos });
+      })
       .catch(() => {
         // Si la lista ya se ve, un corte pasajero no la borra: con una copia nueva se vuelve a intentar.
         if (!signal?.aborted) setCarga((c) => (c.fase === 'lista' ? { ...c } : { fase: 'error' }));
@@ -57,7 +63,18 @@ export function PantallaVideos() {
 
   return (
     <Pantalla titulo="Mis videos">
-      {carga.fase === 'cargando' && <p role="status" className="text-lg text-tinta-suave">Cargando tus videos…</p>}
+      {carga.fase === 'cargando' && (
+        <div className="flex flex-col">
+          <MetricasHueso />
+          <Esqueleto que="Cargando tus videos…" className="flex flex-col gap-7 md:flex-row md:gap-10 lg:gap-14">
+            <Hueso className="aspect-16/10 w-full shrink-0 rounded-[2rem]! md:aspect-9/11 md:w-60 lg:w-80" />
+            <div className="flex-1">
+              <Hueso className="mb-9 h-12 w-48 rounded-full!" />
+              <Renglones />
+            </div>
+          </Esqueleto>
+        </div>
+      )}
 
       {carga.fase === 'error' && (
         <div role="alert" className="max-w-[34ch]">
@@ -110,25 +127,29 @@ export function PantallaVideos() {
 }
 
 function Fila({ video: v, alCambiar }: { video: Video; alCambiar: () => void }) {
-  const [fallo, setFallo] = useState('');
-
   const borrar = async () => {
-    if (!confirm(`¿Borrar "${v.titulo}"? No se puede deshacer.`)) return;
+    const si = await confirmar({
+      titulo: `¿Borrar "${v.titulo}"?`,
+      detalle: v.estado === 'TERMINADO' ? 'Fijate que ya lo hayas descargado. No se puede deshacer.' : 'No se puede deshacer.',
+      accion: 'Borrar video',
+    });
+    if (!si) return;
     try {
       await borrarVideo(v.id);
+      olvidar(v.id);
+      avisar(`Borraste "${v.titulo}"`);
       alCambiar();
     } catch {
-      setFallo('No se pudo borrar. Probá de nuevo.');
+      avisarError('No se pudo borrar', 'Revisá la conexión y probá de nuevo.');
     }
   };
 
   const reintentar = async () => {
-    setFallo('');
     try {
       await reintentarVideo(v.id);
       alCambiar();
     } catch {
-      setFallo('No se pudo reintentar. Revisá la conexión.');
+      avisarError('No se pudo reintentar', 'Revisá la conexión y probá de nuevo.');
     }
   };
 
@@ -167,11 +188,6 @@ function Fila({ video: v, alCambiar }: { video: Video; alCambiar: () => void }) 
           <button type="button" onClick={() => void reintentar()} className={`${BOTON_BORDE} mt-3`}>
             Reintentar
           </button>
-        )}
-        {fallo && (
-          <p role="alert" className="text-corrector">
-            {fallo}
-          </p>
         )}
       </div>
       <button

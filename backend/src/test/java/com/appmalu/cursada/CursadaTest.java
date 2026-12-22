@@ -133,6 +133,7 @@ class CursadaTest {
 			.andExpect(jsonPath("$.ideas", hasSize(2)))
 			// Sin Lacan, que ya estaba en el glosario, ni el autor que no figura en el material.
 			.andExpect(jsonPath("$.terminos[*].termino", contains("holding", "Donald Winnicott")));
+		mvc.perform(get("/api/materias")).andExpect(jsonPath("$[0].porRevisar").value(2));
 		mvc.perform(get("/api/materiales/{id}", material))
 			.andExpect(jsonPath("$.lectura.unidades[0].temas[0]").value("holding"))
 			.andExpect(jsonPath("$.secciones[*].titulo", contains("Unidad 1: el ambiente", "Unidad 2: el juego")));

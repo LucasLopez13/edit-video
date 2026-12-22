@@ -180,6 +180,49 @@ test('pone un sticker, lo cambia y se guarda antes de armar', async () => {
   expect(s!.x).toBeCloseTo(0.74);
 });
 
+test('pone stickers automáticos sin tocar los propios, y se puede deshacer', async () => {
+  const propio = { nombre: 'mito', ini: 0.4, dura: 2, x: 0.5, y: 0.2, tamano: 0.5 };
+  const dichas = [
+    { id: 0, texto: 'Hola,', inicio: 0.5, fin: 0.9, confianza: 1 },
+    { id: 1, texto: 'cerebro.', inicio: 6, fin: 6.5, confianza: 1 },
+  ];
+  const enviados = servidor({
+    'GET ': () => responder(video({ estado: 'LISTO_PARA_REVISAR', duracion: 9 })),
+    'GET /revision': () =>
+      responder(revision({ palabras: dichas, tramos: [[0, 9]], duracionFinal: 9, edicion: { ritmo: 'NORMAL', estilo: 'COLOR', color: '#ffe500', stickers: [propio] } })),
+    'PUT /edicion': () => responder(revision()),
+  });
+  abrir('/videos/v1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Poner automáticos' }));
+  expect(screen.getByText('Puse 1 sticker')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Cerebro, en 0:06' })).toBeTruthy();
+  await vi.waitFor(() => expect(enviados).toMatchObject([['PUT /edicion', { stickers: [{ nombre: 'mito' }, { nombre: 'cerebro' }] }]]));
+  fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
+  await vi.waitFor(() => expect(enviados[1]).toMatchObject(['PUT /edicion', { stickers: [propio] }]));
+});
+
+test('avisa al descargar, y desde otra pantalla cuando un video queda listo', async () => {
+  servidor({ 'GET ': () => responder(video({ estado: 'TERMINADO' })) });
+  abrir('/videos/v1');
+  const enlace = await screen.findByRole('link', { name: 'Descargar' });
+  enlace.addEventListener('click', (e) => e.preventDefault()); // jsdom no descarga.
+  fireEvent.click(enlace);
+  expect(screen.getByText('Descargando "Apego"')).toBeTruthy();
+  cleanup();
+
+  let estado = 'RENDERIZANDO';
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => responder(url === '/api/videos' ? [video({ estado })] : [])));
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  abrir('/cursada');
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(screen.queryByText('Descargando "Apego"'), 'no quedan avisos viejos').toBeNull();
+  estado = 'TERMINADO';
+  await act(() => vi.advanceTimersByTimeAsync(5100));
+  expect(screen.getByText('"Apego" está listo')).toBeTruthy();
+  await act(() => vi.advanceTimersByTimeAsync(11_000));
+  expect(screen.queryByText('"Apego" está listo'), 'se va solo').toBeNull();
+});
+
 test('quita un sticker', async () => {
   const s = { nombre: 'mito', ini: 0.4, dura: 2, x: 0.5, y: 0.2, tamano: 0.5 };
   const enviados = servidor({

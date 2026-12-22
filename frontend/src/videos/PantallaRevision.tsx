@@ -5,6 +5,9 @@ import { Compartir } from './Compartir';
 import { Editor } from './Editor';
 import { NombreVideo } from './NombreVideo';
 import { BOTON_BORDE, BOTON_TEXTO } from '../comun/botones';
+import { DeVideo, Hueso } from '../comun/Esqueleto';
+import { Volver } from '../cursada/Estado';
+import { observar } from './vigia';
 
 const ESPERA = 2500;
 
@@ -20,6 +23,7 @@ export function PantallaRevision() {
     (signal?: AbortSignal) =>
       verVideo(id, signal)
         .then((v) => {
+          observar([v], true);
           setVideo(v);
           setFallo(false);
         })
@@ -47,11 +51,7 @@ export function PantallaRevision() {
     };
   }, [video, cargar]);
 
-  const volver = (
-    <Link to="/videos" className="mb-4 inline-flex min-h-12 items-center text-lg text-acento underline underline-offset-4">
-      Volver a mis videos
-    </Link>
-  );
+  const volver = <Volver a="/videos">Volver a mis videos</Volver>;
 
   if (!video) {
     return (
@@ -62,7 +62,10 @@ export function PantallaRevision() {
             No se pudo abrir este video. Revisá la conexión y volvé a entrar.
           </p>
         ) : (
-          <p role="status" className="text-lg text-tinta-suave">Abriendo el video…</p>
+          <>
+            <Hueso className="esqueleto mb-6 h-12 w-72 max-w-full lg:mb-8" />
+            <DeVideo />
+          </>
         )}
       </>
     );
@@ -118,7 +121,9 @@ export function PantallaRevision() {
             video={video}
             alArmar={() => {
               setEditando(false);
-              setVideo({ ...video, estado: 'RENDERIZANDO', progreso: null, error: null });
+              const armando: Video = { ...video, estado: 'RENDERIZANDO', progreso: null, error: null };
+              observar([armando], true);
+              setVideo(armando);
             }}
           />
         ) : (

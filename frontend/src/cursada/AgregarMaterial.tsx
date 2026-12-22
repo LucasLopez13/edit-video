@@ -2,6 +2,7 @@ import { FileText } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { AvisoDatos } from '../comun/AvisoDatos';
 import { BOTON_BORDE, BOTON_LLENO, BOTON_TEXTO, CAMPO } from '../comun/botones';
+import { Hueso } from '../comun/Esqueleto';
 import { enPalabras, pegarTexto, subirPdf, type Tipo, TIPOS } from './api';
 
 const MAXIMO = 50 * 1024 * 1024;
@@ -42,7 +43,7 @@ export function AgregarMaterial({ materia, tipoInicial, alAgregar }: { materia: 
   };
 
   return (
-    <div className="flex max-w-xl flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <fieldset>
         <legend className="mb-2">Qué vas a cargar</legend>
         <div className="flex flex-wrap gap-2">
@@ -55,7 +56,10 @@ export function AgregarMaterial({ materia, tipoInicial, alAgregar }: { materia: 
         </div>
       </fieldset>
       {enviando ? (
-        <p role="status" className="text-lg">Subiendo…</p>
+        <div role="status">
+          <p className="mb-3 text-lg">Subiendo…</p>
+          <Hueso className="h-3 rounded-full!" />
+        </div>
       ) : pegando ? (
         <form onSubmit={pegar} className="flex flex-col gap-4">
           <label className="flex flex-col gap-1.5">

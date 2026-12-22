@@ -13,7 +13,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Repository
 class CursadaRepository {
 
-	record Materia(long id, String nombre, String periodo, String enfoque, int materiales) {
+	/** @param porRevisar ideas que propuso la IA y ella todavía no miró */
+	record Materia(long id, String nombre, String periodo, String enfoque, int materiales, int porRevisar) {
 	}
 
 	/** @param unidades, ideas y terminos: cuántos encontró la IA, o null si todavía no lo leyó */
@@ -36,7 +37,9 @@ class CursadaRepository {
 
 	private static final String MATERIA = """
 			select id, nombre, periodo, enfoque,
-			       (select count(*) from material where materia_id = materia.id) as materiales
+			       (select count(*) from material where materia_id = materia.id) as materiales,
+			       (select count(*) from idea_contenido
+			        where materia_id = materia.id and estado = 'SUGERIDA') as por_revisar
 			from materia""";
 
 	private final JdbcClient jdbc;

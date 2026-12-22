@@ -2,11 +2,13 @@ import { BookOpen, Clapperboard, MessageCircle } from 'lucide-react';
 import { Navigate, NavLink, Route, Routes } from 'react-router';
 import { PantallaChat } from './chat/PantallaChat';
 import { BotonTema } from './comun/BotonTema';
+import { PanelAvisos } from './comun/PanelAvisos';
 import { PantallaCursada } from './cursada/PantallaCursada';
 import { PantallaIdeas } from './cursada/PantallaIdeas';
 import { PantallaMateria } from './cursada/PantallaMateria';
 import { PantallaMaterial } from './cursada/PantallaMaterial';
 import { PantallaGlosario } from './glosario/PantallaGlosario';
+import { EsperarVideos } from './videos/EsperarVideos';
 import { PantallaRevision } from './videos/PantallaRevision';
 import { PantallaVideos } from './videos/PantallaVideos';
 
@@ -56,6 +58,8 @@ export function App() {
           </NavLink>
         ))}
       </nav>
+      <PanelAvisos />
+      <EsperarVideos />
     </div>
   );
 }

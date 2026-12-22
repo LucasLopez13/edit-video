@@ -1,8 +1,12 @@
+import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { BOTON_LLENO, BOTON_TEXTO } from '../comun/botones';
+import { Dialogo } from '../comun/Dialogo';
+import { Esqueleto, Hueso, veces } from '../comun/Esqueleto';
 import { Pantalla, Vacio } from '../comun/Pantalla';
+import type { Metricas } from '../videos/api';
 import { crearMateria, type DatosMateria, type Materia } from './api';
+import { Cuaderno, CuadernoHueso, CuadernoNuevo, Estante } from './Cuaderno';
 import { Estado } from './Estado';
 import { FormularioMateria } from './FormularioMateria';
 import { useDatos } from './useDatos';
@@ -23,47 +27,69 @@ export function PantallaCursada() {
   return (
     <Pantalla titulo="Mi cursada">
       {!materias ? (
-        <Estado fallo={fallo} reintentar={recargar} />
+        <Estado
+          fallo={fallo}
+          reintentar={recargar}
+          esqueleto={
+            <Esqueleto que="Cargando tus materias…">
+              <Hueso className="mb-9 h-22 rounded-3xl!" />
+              <Estante>{veces(3, (i) => <CuadernoHueso key={i} />)}</Estante>
+            </Esqueleto>
+          }
+        />
+      ) : materias.length === 0 ? (
+        <>
+          <div className="mb-8">
+            <Vacio titulo="Todavía no hay materias">
+              Empezá por una y cargale el programa: de ahí salen los temas para tus videos. Los apuntes los podés ir sumando
+              de a poco.
+            </Vacio>
+          </div>
+          <FormularioMateria accion="Crear materia" alGuardar={crear} />
+          <div className="mt-10">
+            <MisIdeas />
+          </div>
+        </>
       ) : (
         <>
-          {materias.length === 0 && (
-            <div className="mb-8">
-              <Vacio titulo="Todavía no hay materias">
-                Empezá por una y cargale el programa: de ahí salen los temas para tus videos. Los apuntes los podés ir sumando
-                de a poco.
-              </Vacio>
-            </div>
-          )}
-          {materias.length === 0 || creando ? (
-            <FormularioMateria accion="Crear materia" alGuardar={crear} alCancelar={materias.length ? () => setCreando(false) : undefined} />
-          ) : (
-            <button type="button" onClick={() => setCreando(true)} className={BOTON_LLENO}>Agregar una materia</button>
-          )}
-          {materias.length > 0 && (
-            <ul className="mt-8 divide-y divide-borde border-t border-borde lg:max-w-3xl">
-              {materias.map((m) => (
-                <li key={m.id} className="py-4">
-                  <Link to={`/cursada/${m.id}`} className="font-titulo text-xl font-semibold wrap-anywhere text-acento underline underline-offset-4">
-                    {m.nombre}
-                  </Link>
-                  <p className="text-tinta-suave">
-                    {m.periodo && `${m.periodo}, `}
-                    {m.materiales === 0 ? 'sin materiales' : m.materiales === 1 ? '1 material' : `${m.materiales} materiales`}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-8 text-lg">
-            <Link to="/cursada/ideas" className={BOTON_TEXTO}>Mis ideas guardadas</Link>
-          </p>
-          {gasto && gasto.mes > 0 && (
-            <p className="text-tinta-suave">
-              IA este mes: USD {dolares.format(gasto.mes)} de {dolares.format(gasto.tope)}.
-            </p>
-          )}
+          <div className="mb-9">
+            <MisIdeas />
+          </div>
+          <Estante>
+            {materias.map((m) => (
+              <Cuaderno key={m.id} materia={m} />
+            ))}
+            <CuadernoNuevo alTocar={() => setCreando(true)} />
+          </Estante>
         </>
       )}
+      {creando && (
+        <Dialogo titulo="Nueva materia" alCerrar={() => setCreando(false)}>
+          <FormularioMateria accion="Crear materia" alGuardar={crear} alCancelar={() => setCreando(false)} />
+        </Dialogo>
+      )}
+      {gasto && gasto.mes > 0 && (
+        <p className="mt-10 text-tinta-suave">
+          IA este mes: USD {dolares.format(gasto.mes)} de {dolares.format(gasto.tope)}.
+        </p>
+      )}
     </Pantalla>
+  );
+}
+
+/** El acceso al banco de ideas, con cuántas esperan. */
+function MisIdeas() {
+  const n = useDatos<Metricas>('/api/metricas').datos?.porGrabar;
+  return (
+    <Link to="/cursada/ideas" className="flex items-center gap-4 rounded-3xl border-2 border-transparent bg-hoja py-4 pr-4 pl-5 hover:border-acento">
+      <img src="/api/stickers/idea.png" alt="" className="size-14 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-titulo text-xl font-bold">Mis ideas</span>
+        <span className="block leading-snug text-tinta-suave">
+          {n ? (n === 1 ? 'Tenés 1 para grabar' : `Tenés ${n} para grabar`) : 'Las que guardes de tus materias y las que anotes vos'}
+        </span>
+      </span>
+      <ChevronRight aria-hidden size={26} className="shrink-0 text-acento" />
+    </Link>
   );
 }

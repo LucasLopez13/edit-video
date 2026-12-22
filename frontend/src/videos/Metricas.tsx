@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { Esqueleto, Hueso, veces } from '../comun/Esqueleto';
 import { type Metricas as Datos, verMetricas } from './api';
 
 const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -12,23 +13,41 @@ export function tiempo(segundos: number) {
   return `${Math.floor(s / 3600)} h${Math.floor((s % 3600) / 60) ? ` ${Math.floor((s % 3600) / 60)} min` : ''}`;
 }
 
+const PANEL = 'order-1 mt-8 rounded-[2rem] bg-hoja px-6 py-6 md:order-none md:mt-0 md:mb-7 lg:mb-10 lg:px-8';
+
+export const MetricasHueso = () => (
+  <div className={PANEL}>
+    <Esqueleto que="Cargando cómo venís…" className="grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4">
+      {veces(4, (i) => (
+        <div key={i}>
+          <Hueso className="h-10 w-20 lg:h-12" />
+          <Hueso className="mt-3 h-5 w-32 max-w-full" />
+          <Hueso className="mt-2 h-4 w-24" />
+        </div>
+      ))}
+    </Esqueleto>
+  </div>
+);
+
 /** Cómo viene: lo que ya hizo y lo que tiene para seguir. */
 export function Metricas() {
   const [m, setM] = useState<Datos | null>(null);
+  const [fallo, setFallo] = useState(false);
 
   useEffect(() => {
     const control = new AbortController();
     verMetricas(control.signal)
       .then(setM)
       .catch(() => {
-        // Acompaña a la lista: si no se puede consultar, la pantalla sigue igual.
+        // Acompaña a la lista: si no se puede consultar, la pantalla sigue sin esto.
+        if (!control.signal.aborted) setFallo(true);
       });
     return () => control.abort();
   }, []);
 
-  if (!m) return null;
+  if (!m) return fallo ? null : <MetricasHueso />;
   return (
-    <section aria-label="Cómo venís" className="order-1 mt-8 rounded-[2rem] bg-hoja px-6 py-6 md:order-none md:mt-0 md:mb-7 lg:mb-10 lg:px-8">
+    <section aria-label="Cómo venís" className={PANEL}>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4">
         <Numero valor={m.terminados} nombre={m.terminados === 1 ? 'video terminado' : 'videos terminados'}>
           {m.terminados > 0 && `${tiempo(m.duracion)} para publicar`}

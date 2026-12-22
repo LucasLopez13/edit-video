@@ -1,6 +1,7 @@
 import { Pencil } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { BOTON_BORDE, BOTON_LLENO, CAMPO } from '../comun/botones';
+import { avisar } from '../comun/avisos';
 import { renombrarVideo, type Video } from './api';
 
 export const NOMBRE_MAXIMO = 120;
@@ -37,6 +38,7 @@ export function NombreVideo({ video, alCambiar }: { video: Video; alCambiar: (ti
     try {
       alCambiar((await renombrarVideo(video.id, titulo)).titulo);
       setTexto(null);
+      avisar('Nombre guardado');
     } catch {
       setFallo(true);
     }

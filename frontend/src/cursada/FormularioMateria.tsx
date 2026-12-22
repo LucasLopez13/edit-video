@@ -30,7 +30,7 @@ export function FormularioMateria({
   };
 
   return (
-    <form onSubmit={enviar} className="flex max-w-md flex-col gap-4">
+    <form onSubmit={enviar} className="flex max-w-xl flex-col gap-4">
       <label className="flex flex-col gap-1.5">
         Materia
         <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={100} required placeholder="Por ejemplo, Psicología evolutiva" autoComplete="off" className={CAMPO} />

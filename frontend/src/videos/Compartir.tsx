@@ -2,8 +2,7 @@ import { Download, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Video } from './api';
 import { BOTON_BORDE, BOTON_LLENO } from '../comun/botones';
-
-const nombre = (titulo: string) => `${titulo.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'video'}.mp4`;
+import { archivoDe, avisarDescarga, urlDe } from './descargar';
 
 /** Si el dispositivo tiene menú de compartir para videos. Solo existe con HTTPS. */
 const sePuedeCompartir = () =>
@@ -15,7 +14,7 @@ const sePuedeCompartir = () =>
  * Una descarga común en iPhone va a Archivos, donde es difícil de encontrar.
  */
 export function Compartir({ video }: { video: Video }) {
-  const url = `/api/videos/${video.id}/archivo`;
+  const url = urlDe(video);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [fase, setFase] = useState<'quieta' | 'bajando' | 'error'>('quieta');
   const menu = sePuedeCompartir();
@@ -27,7 +26,7 @@ export function Compartir({ video }: { video: Video }) {
         setFase('bajando');
         const r = await fetch(url);
         if (!r.ok) throw new Error(String(r.status));
-        f = new File([await r.blob()], nombre(video.titulo), { type: 'video/mp4' });
+        f = new File([await r.blob()], archivoDe(video), { type: 'video/mp4' });
         setArchivo(f);
       }
       setFase('quieta');
@@ -52,7 +51,7 @@ export function Compartir({ video }: { video: Video }) {
             {fase === 'bajando' ? 'Preparando…' : archivo ? 'Abrir el menú' : 'Guardar o compartir'}
           </button>
         )}
-        <a href={url} download={nombre(video.titulo)} className={menu ? BOTON_BORDE : BOTON_LLENO}>
+        <a href={url} download={archivoDe(video)} onClick={() => avisarDescarga(video)} className={menu ? BOTON_BORDE : BOTON_LLENO}>
           <Download aria-hidden size={22} />
           Descargar
         </a>

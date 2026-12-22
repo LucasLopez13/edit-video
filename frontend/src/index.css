@@ -88,3 +88,52 @@
   -webkit-text-stroke: 0.16em var(--color-trazo);
   paint-order: stroke fill;
 }
+
+/* Lo que todavía no llegó. Si llega enseguida, no alcanza a verse. */
+.hueso {
+  background:
+    linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--color-hoja) 65%, transparent) 50%, transparent 65%)
+      0 0 / 300% 100%,
+    color-mix(in srgb, var(--color-borde) 45%, transparent);
+  animation: brillar 1.6s linear infinite;
+}
+
+.esqueleto {
+  animation: aparecer 200ms ease-out 100ms backwards;
+}
+
+.aviso,
+.ventana[open] {
+  animation: llegar 220ms ease-out;
+}
+
+@keyframes brillar {
+  from {
+    background-position: 100% 0, 0 0;
+  }
+  to {
+    background-position: 0% 0, 0 0;
+  }
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes llegar {
+  from {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hueso,
+  .esqueleto,
+  .aviso,
+  .ventana[open] {
+    animation: none;
+  }
+}

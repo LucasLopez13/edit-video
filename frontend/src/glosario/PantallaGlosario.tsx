@@ -1,6 +1,8 @@
 import { X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { avisar, avisarError } from '../comun/avisos';
+import { Esqueleto, Hueso, veces } from '../comun/Esqueleto';
+import { Volver } from '../cursada/Estado';
 import { Pantalla } from '../comun/Pantalla';
 import { BOTON_LLENO } from '../comun/botones';
 import { resolverTermino, type Termino } from '../cursada/api';
@@ -12,7 +14,7 @@ const alfabetico = (a: Termino, b: Termino) => a.termino.localeCompare(b.termino
 export function PantallaGlosario() {
   const [terminos, setTerminos] = useState<Termino[] | null>(null);
   const [nuevo, setNuevo] = useState('');
-  const [aviso, setAviso] = useState('');
+  const [fallo, setFallo] = useState(false);
   const { datos: sugeridos, setDatos: setSugeridos } = useDatos<Termino[]>('/api/glosario/sugeridos');
 
   useEffect(() => {
@@ -21,7 +23,7 @@ export function PantallaGlosario() {
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((lista: Termino[]) => setTerminos(lista.sort(alfabetico)))
       .catch(() => {
-        if (!control.signal.aborted) setAviso('No se pudo cargar el glosario. Revisá la conexión y volvé a entrar.');
+        if (!control.signal.aborted) setFallo(true);
       });
     return () => control.abort();
   }, []);
@@ -30,7 +32,6 @@ export function PantallaGlosario() {
     e.preventDefault();
     const termino = nuevo.trim();
     if (!termino) return;
-    setAviso('');
     try {
       const r = await fetch('/api/glosario', {
         method: 'POST',
@@ -38,7 +39,7 @@ export function PantallaGlosario() {
         body: JSON.stringify({ termino }),
       });
       if (r.status === 409) {
-        setAviso(`"${termino}" ya estaba en el glosario.`);
+        avisar(`"${termino}" ya estaba en el glosario.`, { dibujo: 'libros' });
         return;
       }
       if (!r.ok) throw new Error(String(r.status));
@@ -46,23 +47,21 @@ export function PantallaGlosario() {
       setTerminos((t) => [...(t ?? []), creado].sort(alfabetico));
       setNuevo('');
     } catch {
-      setAviso('No se pudo agregar. Probá de nuevo.');
+      avisarError('No se pudo agregar', 'Revisá la conexión y probá de nuevo.');
     }
   };
 
   const quitar = async (t: Termino) => {
-    setAviso('');
     try {
       const r = await fetch(`/api/glosario/${t.id}`, { method: 'DELETE' });
       if (!r.ok) throw new Error(String(r.status));
       setTerminos((lista) => lista?.filter((x) => x.id !== t.id) ?? null);
     } catch {
-      setAviso('No se pudo quitar. Probá de nuevo.');
+      avisarError('No se pudo quitar', 'Revisá la conexión y probá de nuevo.');
     }
   };
 
   const resolver = async (lista: Termino[], aprobar: boolean) => {
-    setAviso('');
     try {
       for (const t of lista) {
         await resolverTermino(t.id, aprobar);
@@ -70,21 +69,19 @@ export function PantallaGlosario() {
         if (aprobar) setTerminos((l) => [...(l ?? []), t].sort(alfabetico));
       }
     } catch {
-      setAviso('No se guardó el último cambio. Probá de nuevo.');
+      avisarError('No se guardó el último cambio', 'Revisá la conexión y probá de nuevo.');
     }
   };
 
   return (
     <>
-      <Link to="/videos" className="mb-4 inline-flex min-h-12 items-center text-lg text-acento underline underline-offset-4">
-        Volver a mis videos
-      </Link>
+      <Volver a="/videos">Volver a mis videos</Volver>
       <Pantalla titulo="Glosario">
         <p className="mb-6 max-w-[50ch] text-lg leading-relaxed text-tinta-suave">
           Autores y términos que usás en tus videos. Ayudan a que los subtítulos los escriban bien. Los cambios valen para
           los próximos videos que subas.
         </p>
-        <form onSubmit={agregar} className="mb-2 flex max-w-md flex-wrap gap-3">
+        <form onSubmit={agregar} className="mb-8 flex max-w-md flex-wrap gap-3">
           <input
             value={nuevo}
             onChange={(e) => setNuevo(e.target.value)}
@@ -98,7 +95,16 @@ export function PantallaGlosario() {
             Agregar
           </button>
         </form>
-        <p role="status" className="mb-4 min-h-6 text-corrector">{aviso}</p>
+        {fallo && (
+          <p role="alert" className="text-lg text-corrector">No se pudo cargar el glosario. Revisá la conexión y volvé a entrar.</p>
+        )}
+        {!terminos && !fallo && (
+          <Esqueleto que="Cargando el glosario…" className="flex flex-wrap gap-2 lg:max-w-3xl">
+            {veces(14, (i) => (
+              <Hueso key={i} className={`h-12 rounded-full! ${['w-32', 'w-44', 'w-28', 'w-36'][i % 4]}`} />
+            ))}
+          </Esqueleto>
+        )}
         {sugeridos && sugeridos.length > 0 && (
           <section className="mb-10 lg:max-w-3xl">
             <h2 className="mb-4 font-titulo text-2xl font-semibold">Propuestas del chat</h2>

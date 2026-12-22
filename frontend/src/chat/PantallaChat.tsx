@@ -2,7 +2,9 @@ import { ArrowUp, Check, Copy, Trash2 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { AvisoDatos } from '../comun/AvisoDatos';
+import { avisar, avisarError, confirmar } from '../comun/avisos';
 import { BOTON_BORDE, BOTON_TEXTO } from '../comun/botones';
+import { Esqueleto, Hueso, Renglones, veces } from '../comun/Esqueleto';
 import { Pantalla, Vacio } from '../comun/Pantalla';
 import { leer, type Materia } from '../cursada/api';
 import { Estado, Volver } from '../cursada/Estado';
@@ -173,7 +175,7 @@ export function PantallaChat() {
       <h1 className="sr-only">Conversación</h1>
       <div className="flex-1 lg:max-w-3xl">
         {!mensajes ? (
-          <Estado fallo={fallo} reintentar={() => conversacion !== null && void cargar(conversacion)} />
+          <Estado fallo={fallo} reintentar={() => conversacion !== null && void cargar(conversacion)} esqueleto={<CharlaHueso />} />
         ) : (
           <ol className="flex flex-col gap-7">
             {mensajes.map((m, i) =>
@@ -204,6 +206,19 @@ export function PantallaChat() {
     </>
   );
 }
+
+const CharlaHueso = () => (
+  <Esqueleto que="Abriendo la charla…">
+    {veces(2, (i) => (
+      <div key={i} className="mb-8">
+        <Hueso className="mb-7 ml-auto h-14 w-3/5 rounded-3xl!" />
+        <Hueso className="h-4 w-full" />
+        <Hueso className="mt-3 h-4 w-11/12" />
+        <Hueso className="mt-3 h-4 w-2/3" />
+      </div>
+    ))}
+  </Esqueleto>
+);
 
 function Respuesta({ mensaje: m }: { mensaje: Mensaje }) {
   const [copiado, setCopiado] = useState(false);
@@ -320,7 +335,6 @@ const GENERALES = [
 function Inicio({ alElegir }: { alElegir: (pregunta: string) => void }) {
   const { datos, setDatos, fallo, recargar } = useDatos<Conversacion[]>('/api/conversaciones');
   const materias = useDatos<Materia[]>('/api/materias').datos;
-  const [aviso, setAviso] = useState('');
   const materia = materias?.find((m) => m.materiales > 0);
   const sugerencias = materia
     ? [
@@ -331,17 +345,36 @@ function Inicio({ alElegir }: { alElegir: (pregunta: string) => void }) {
     : GENERALES;
 
   const borrar = async (c: Conversacion) => {
-    if (!confirm(`¿Borrar "${c.titulo}"? No se puede deshacer.`)) return;
-    setAviso('');
+    if (!(await confirmar({ titulo: `¿Borrar "${c.titulo}"?`, detalle: 'Se borra toda la charla. No se puede deshacer.', accion: 'Borrar charla' }))) return;
     try {
       await borrarConversacion(c.id);
       setDatos((l) => l && l.filter((x) => x.id !== c.id));
+      avisar('Charla borrada');
     } catch {
-      setAviso('No se pudo borrar. Probá de nuevo.');
+      avisarError('No se pudo borrar', 'Revisá la conexión y probá de nuevo.');
     }
   };
 
-  if (!datos) return <Estado fallo={fallo} reintentar={recargar} />;
+  if (!datos) {
+    return (
+      <div className="flex-1 lg:max-w-3xl">
+        <Estado
+          fallo={fallo}
+          reintentar={recargar}
+          esqueleto={
+            <Esqueleto que="Cargando tus charlas…">
+              <div className="mb-10 flex flex-col items-start gap-2">
+                <Hueso className="h-12 w-4/5 rounded-3xl!" />
+                <Hueso className="h-12 w-3/5 rounded-3xl!" />
+                <Hueso className="h-12 w-2/3 rounded-3xl!" />
+              </div>
+              <Renglones />
+            </Esqueleto>
+          }
+        />
+      </div>
+    );
+  }
   return (
     <div className="flex-1 lg:max-w-3xl">
       {datos.length === 0 && (
@@ -366,7 +399,6 @@ function Inicio({ alElegir }: { alElegir: (pregunta: string) => void }) {
       {datos.length > 0 && (
         <>
           <h2 className="mt-10 mb-3 font-titulo text-2xl font-semibold">Tus charlas</h2>
-          <p role="status" className="text-corrector">{aviso}</p>
           <ul className="divide-y divide-borde border-y border-borde">
             {datos.map((c) => (
               <li key={c.id} className="flex items-center gap-3 py-2">

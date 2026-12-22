@@ -4,6 +4,8 @@ export interface Materia {
   periodo: string | null;
   enfoque: string | null;
   materiales: number;
+  /** Ideas que propuso la IA y ella todavía no miró. */
+  porRevisar: number;
 }
 
 export type DatosMateria = Pick<Materia, 'nombre' | 'periodo' | 'enfoque'>;
