@@ -4,7 +4,9 @@ import { Link } from 'react-router';
 import { Pantalla, Vacio } from '../comun/Pantalla';
 import { borrarVideo, enProceso, ESTADOS, listarVideos, reintentarVideo, type Video } from './api';
 import { MuestraSubtitulos } from './MuestraSubtitulos';
-import { BOTON_BORDE, BOTON_LLENO, PanelSubida } from './PanelSubida';
+import { BOTON_BORDE, BOTON_LLENO } from '../comun/botones';
+import { AvisoSistema } from './AvisoSistema';
+import { PanelSubida } from './PanelSubida';
 import { useSubida, useTerminadas } from './subida';
 
 type Carga = { fase: 'cargando' } | { fase: 'error' } | { fase: 'lista'; videos: Video[] };
@@ -65,6 +67,9 @@ export function PantallaVideos() {
           </button>
         </div>
       )}
+
+      {/* Al borrar uno se vuelve a mirar cuánto espacio hay. */}
+      {carga.fase === 'lista' && <AvisoSistema key={carga.videos.length} />}
 
       {carga.fase === 'lista' && videos.length === 0 && (
         <div className="flex flex-col gap-7 md:flex-row md:items-end md:gap-10 lg:gap-16">
@@ -127,7 +132,7 @@ function Fila({ video: v, alCambiar }: { video: Video; alCambiar: () => void }) 
     <li className="flex items-center gap-3 py-4">
       <div className="min-w-0 flex-1">
         <p className="font-titulo text-xl font-semibold wrap-anywhere">
-          {v.estado === 'LISTO_PARA_REVISAR' || v.estado === 'TERMINADO' ? (
+          {['LISTO_PARA_REVISAR', 'RENDERIZANDO', 'TERMINADO'].includes(v.estado) ? (
             <Link to={`/videos/${v.id}`} className="text-acento underline underline-offset-4">
               {v.titulo}
             </Link>
@@ -142,10 +147,10 @@ function Fila({ video: v, alCambiar }: { video: Video; alCambiar: () => void }) 
               ? v.error
               : `${ESTADOS[v.estado]}, ${fecha.format(new Date(v.creadoEn))}`}
         </p>
-        {v.estado === 'PREPARANDO' && v.progreso != null && (
+        {(v.estado === 'PREPARANDO' || v.estado === 'RENDERIZANDO') && v.progreso != null && (
           <div
             role="progressbar"
-            aria-label={`Preparando ${v.titulo}`}
+            aria-label={`${ESTADOS[v.estado]}: ${v.titulo}`}
             aria-valuenow={v.progreso}
             aria-valuemin={0}
             aria-valuemax={100}

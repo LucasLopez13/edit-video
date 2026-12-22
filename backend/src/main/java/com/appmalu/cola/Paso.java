@@ -16,6 +16,11 @@ public interface Paso {
 	/** Estado del video al terminar bien, si no hay un paso siguiente. */
 	EstadoVideo alTerminar();
 
+	/** Estado del video si no se pudo hacer. */
+	default EstadoVideo alFallar() {
+		return EstadoVideo.ERROR;
+	}
+
 	/** El paso que sigue, o null. */
 	TipoJob siguiente();
 

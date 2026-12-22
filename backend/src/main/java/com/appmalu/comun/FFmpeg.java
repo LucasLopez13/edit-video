@@ -18,6 +18,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class FFmpeg {
 
+	/** Para agregar a un filtro de video, después de escalar. */
+	public static final String HDR_A_SDR = ",zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,"
+			+ "tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
+
+	public static final String FALTA = "Falta FFmpeg en la computadora. Instalalo como dice el README y probá de nuevo.";
+
 	private static final int MAXIMO_ERROR = 4000;
 
 	/** El programa corrió pero terminó mal. */
@@ -73,7 +79,17 @@ public class FFmpeg {
 		});
 	}
 
-	private static void correr(List<String> comando, Path carpetaTrabajo, Consumer<String> salida)
+	/** Corre un filtro que mide algo y devuelve el final de lo que informó. */
+	public String medir(List<String> argumentos, Path carpetaTrabajo) throws IOException, InterruptedException {
+		List<String> comando = new ArrayList<>(List.of(carpeta + "ffmpeg", "-nostdin", "-hide_banner", "-nostats",
+				"-v", "info"));
+		comando.addAll(argumentos);
+		return correr(comando, carpetaTrabajo, (linea) -> {
+		});
+	}
+
+	/** Devuelve el final de la salida de errores, que es donde FFmpeg escribe todo. */
+	private static String correr(List<String> comando, Path carpetaTrabajo, Consumer<String> salida)
 			throws IOException, InterruptedException {
 		Process proceso;
 		try {
@@ -119,6 +135,7 @@ public class FFmpeg {
 			if (codigo != 0) {
 				throw new Fallo(comando.getFirst() + " terminó con " + codigo + ": " + errores);
 			}
+			return errores.toString();
 		}
 		finally {
 			if (proceso.isAlive()) {

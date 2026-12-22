@@ -12,9 +12,13 @@ spring:
       maximum-pool-size: 5
   task:
     scheduling:
-      # Uno para la cola, uno para su latido y uno para la limpieza.
+      # Uno para la cola, uno para su latido, uno para leer apuntes, uno para la copia y uno para la limpieza.
       pool:
-        size: 3
+        size: 5
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 51MB
   web:
     resources:
       cache:
@@ -35,6 +39,12 @@ appmalu:
   datos: ${DATA_DIR:data}
   tamano-maximo: 2GB
   duracion-maxima: 10m
+  # Con menos libre, la app avisa. Un video de 2 GB necesita 6 para entrar.
+  espacio-minimo: 10GB
+  copias:
+    # Vacía: no se hacen copias.
+    carpeta: ${COPIAS_DIR:}
+    pg-dump: ${PG_DUMP:pg_dump}
   ffmpeg:
     # Vacía: se busca en el PATH.
     carpeta: ${FFMPEG_DIR:}
@@ -43,6 +53,11 @@ appmalu:
   deepgram:
     url: https://api.deepgram.com/v1/listen
     clave: ${DEEPGRAM_API_KEY:}
+  anthropic:
+    url: https://api.anthropic.com
+    clave: ${ANTHROPIC_API_KEY:}
+    # Dólares por mes. Al llegar, la app deja de usar la IA hasta el mes siguiente.
+    tope-mensual: ${IA_TOPE_MENSUAL:8}
 
 management:
   endpoints:

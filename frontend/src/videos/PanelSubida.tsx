@@ -1,10 +1,6 @@
 import { Upload } from 'lucide-react';
+import { BOTON_BORDE, BOTON_LLENO } from '../comun/botones';
 import { cancelar, cerrarError, MINUTOS_MAXIMOS, pausar, peso, seguir, subir, useSubida } from './subida';
-
-const BOTON =
-  'inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-6 font-titulo text-lg font-semibold';
-export const BOTON_LLENO = `${BOTON} bg-acento text-sobre-acento active:bg-tinta`;
-export const BOTON_BORDE = `${BOTON} border-2 border-acento text-acento active:bg-hoja`;
 
 /** Elegir un video, o ver cómo va el que se está subiendo. */
 export function PanelSubida() {

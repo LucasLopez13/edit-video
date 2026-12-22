@@ -2,12 +2,10 @@ import { X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Pantalla } from '../comun/Pantalla';
-import { BOTON_LLENO } from '../videos/PanelSubida';
-
-interface Termino {
-  id: number;
-  termino: string;
-}
+import { BOTON_LLENO } from '../comun/botones';
+import { resolverTermino, type Termino } from '../cursada/api';
+import { useDatos } from '../cursada/useDatos';
+import { Sugeridos } from './Sugeridos';
 
 const alfabetico = (a: Termino, b: Termino) => a.termino.localeCompare(b.termino, 'es');
 
@@ -15,6 +13,7 @@ export function PantallaGlosario() {
   const [terminos, setTerminos] = useState<Termino[] | null>(null);
   const [nuevo, setNuevo] = useState('');
   const [aviso, setAviso] = useState('');
+  const { datos: sugeridos, setDatos: setSugeridos } = useDatos<Termino[]>('/api/glosario/sugeridos');
 
   useEffect(() => {
     const control = new AbortController();
@@ -62,6 +61,19 @@ export function PantallaGlosario() {
     }
   };
 
+  const resolver = async (lista: Termino[], aprobar: boolean) => {
+    setAviso('');
+    try {
+      for (const t of lista) {
+        await resolverTermino(t.id, aprobar);
+        setSugeridos((l) => l && l.filter((x) => x.id !== t.id));
+        if (aprobar) setTerminos((l) => [...(l ?? []), t].sort(alfabetico));
+      }
+    } catch {
+      setAviso('No se guardó el último cambio. Probá de nuevo.');
+    }
+  };
+
   return (
     <>
       <Link to="/videos" className="mb-4 inline-flex min-h-12 items-center text-lg text-acento underline underline-offset-4">
@@ -87,6 +99,12 @@ export function PantallaGlosario() {
           </button>
         </form>
         <p role="status" className="mb-4 min-h-6 text-corrector">{aviso}</p>
+        {sugeridos && sugeridos.length > 0 && (
+          <section className="mb-10 lg:max-w-3xl">
+            <h2 className="mb-4 font-titulo text-2xl font-semibold">Propuestas del chat</h2>
+            <Sugeridos terminos={sugeridos} alResolver={(lista, aprobar) => void resolver(lista, aprobar)} />
+          </section>
+        )}
         {terminos && (
           <ul className="flex flex-wrap gap-2 lg:max-w-3xl">
             {terminos.map((t) => (

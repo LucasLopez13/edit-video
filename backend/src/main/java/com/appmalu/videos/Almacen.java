@@ -1,9 +1,11 @@
 package com.appmalu.videos;
 
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +23,12 @@ public class Almacen {
 
 	/** Audio para transcribir. */
 	public static final String AUDIO = "audio.flac";
+
+	/** El video terminado. */
+	public static final String FINAL = "final.mp4";
+
+	/** Lo que se guarda el original después de terminado, por si quiere cambiar algo. */
+	private static final Duration GUARDA = Duration.ofDays(7);
 
 	private final Path raiz;
 
@@ -62,8 +70,42 @@ public class Almacen {
 		}
 	}
 
+	/** De un video terminado, cuándo se borra su original. Vacío si ya se borró. */
+	public Optional<Instant> editableHasta(Video video) throws IOException {
+		if (!Files.exists(resolver(video.archivo()))) {
+			return Optional.empty();
+		}
+		try {
+			return Optional.of(Files.getLastModifiedTime(deVideo(video, FINAL)).toInstant().plus(GUARDA));
+		}
+		catch (NoSuchFileException e) {
+			return Optional.empty();
+		}
+	}
+
+	/** Deja solo el video final. */
+	void borrarOriginal(Video video) throws IOException {
+		Files.deleteIfExists(deVideo(video, PROXY));
+		Files.deleteIfExists(deVideo(video, AUDIO));
+		Files.deleteIfExists(resolver(video.archivo()));
+	}
+
 	public long espacioLibre() throws IOException {
 		return Files.getFileStore(raiz).getUsableSpace();
+	}
+
+	/** Lo que quedó a medias si la app se cerró de golpe. */
+	public void borrarTemporales(Path carpeta) throws IOException {
+		try (DirectoryStream<Path> viejos = Files.newDirectoryStream(carpeta, "tmp-*")) {
+			for (Path v : viejos) {
+				try {
+					Files.deleteIfExists(v);
+				}
+				catch (IOException e) {
+					// Lo tiene abierto un ffmpeg anterior: se borra en la próxima.
+				}
+			}
+		}
 	}
 
 	public void borrar(UUID id) throws IOException {

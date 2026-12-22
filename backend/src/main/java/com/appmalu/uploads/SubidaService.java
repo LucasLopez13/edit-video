@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
+import com.appmalu.comun.Energia;
 import com.appmalu.videos.Almacen;
 import com.appmalu.videos.EstadoVideo;
 import com.appmalu.videos.Video;
@@ -114,6 +115,7 @@ class SubidaService {
 			throw new SubidaException(HttpStatus.LOCKED, "Todavía se está recibiendo la parte anterior.");
 		}
 		try {
+			Energia.mantenerDespierta();
 			Video video = buscar(id);
 			if (video.estado() != EstadoVideo.SUBIENDO || desde != almacen.tamano(video.archivo())) {
 				throw new SubidaException(HttpStatus.CONFLICT, "La parte no continúa lo recibido.");

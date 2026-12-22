@@ -17,11 +17,13 @@ Todos los comandos se corren desde la raíz, en PowerShell.
 
 ## Configuración
 
-Copiar `.env.example` como `.env` y completar `DB_PASSWORD` y `DEEPGRAM_API_KEY`. Si el puerto 5432 está ocupado, cambiar `DB_PORT`.
+Copiar `.env.example` como `.env` y completar `DB_PASSWORD`, `DEEPGRAM_API_KEY` y `ANTHROPIC_API_KEY`. Si el puerto 5432 está ocupado, cambiar `DB_PORT`.
 
 Si la app avisa que falta FFmpeg, poner su carpeta en `FFMPEG_DIR`.
 
 El audio de cada video que se sube se envía a Deepgram para transcribirlo. El video no sale de la PC.
+
+El texto de los programas y apuntes, lo que se escribe en el chat y las transcripciones que consulta se envían a Anthropic. No cargar casos clínicos ni datos de pacientes. El gasto de IA se frena al llegar a `IA_TOPE_MENSUAL` (USD 8 por mes).
 
 ## PC de desarrollo
 
@@ -40,6 +42,14 @@ cd frontend; npm run dev
 ```
 
 Y abrir http://localhost:5180.
+
+Para revisar cómo responde el chat, con la app iniciada y la clave de Anthropic cargada (gasta unos centavos de dólar):
+
+```powershell
+node scripts/control.mjs
+```
+
+Deja las respuestas en `data/control.md`.
 
 ## PC de casa
 
@@ -69,4 +79,43 @@ Y abrir http://localhost:5180.
 
 5. En el celular, abrir la dirección `https://….ts.net` que muestra el comando y elegir "Agregar a pantalla de inicio".
 
+6. Activar la copia diaria de la base: en el `.env`, poner en `COPIAS_DIR` una carpeta que se sincronice sola (OneDrive o Google Drive) y en `PG_DUMP` la ruta de `pg_dump.exe`. Se guardan las últimas 14. Tienen el texto de los apuntes y las charlas, así que esa cuenta tiene que ser de ella. **Los videos no se copian.**
+
+7. Hacer que se inicie sola al entrar a Windows, desde una PowerShell como administrador y con el usuario de siempre:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/arranque.ps1
+   ```
+
+   Para deshacerlo, el mismo comando con `-Quitar`. El registro queda en `data/malu.log`.
+
+8. Que la PC no se suspenda enchufada. La app evita que se suspenda mientras procesa, pero suspendida no atiende al celular:
+
+   ```powershell
+   powercfg /change standby-timeout-ac 0
+   ```
+
 La app no tiene login: **no usar `tailscale funnel`** ni exponerla a internet.
+
+### Actualizar
+
+```powershell
+Stop-ScheduledTask -TaskName Malu
+git pull
+powershell -ExecutionPolicy Bypass -File scripts/compilar.ps1
+Start-ScheduledTask -TaskName Malu
+```
+
+Si la compilación dice que el archivo está en uso, la app sigue abierta: cerrar `java.exe` desde el Administrador de tareas.
+
+### Recuperar una copia
+
+Reemplaza todo lo que hay en la base. Con la app detenida:
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe" --clean --if-exists --no-owner -h localhost -U appmalu -d appmalu "RUTA\malu-AAAA-MM-DD.dump"
+```
+
+### Espacio en disco
+
+A los 7 días de terminado un video se borra la grabación original y queda solo el video final. La app avisa si quedan menos de 10 GB.

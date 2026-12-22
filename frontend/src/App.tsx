@@ -3,8 +3,11 @@ import { Navigate, NavLink, Route, Routes } from 'react-router';
 import { PantallaChat } from './chat/PantallaChat';
 import { BotonTema } from './comun/BotonTema';
 import { PantallaCursada } from './cursada/PantallaCursada';
+import { PantallaIdeas } from './cursada/PantallaIdeas';
+import { PantallaMateria } from './cursada/PantallaMateria';
+import { PantallaMaterial } from './cursada/PantallaMaterial';
 import { PantallaGlosario } from './glosario/PantallaGlosario';
-import { PantallaTranscripcion } from './videos/PantallaTranscripcion';
+import { PantallaRevision } from './videos/PantallaRevision';
 import { PantallaVideos } from './videos/PantallaVideos';
 
 const SECCIONES = [
@@ -24,9 +27,12 @@ export function App() {
         <Routes>
           <Route path="/videos" element={<PantallaVideos />} />
           <Route path="/videos/glosario" element={<PantallaGlosario />} />
-          <Route path="/videos/:id" element={<PantallaTranscripcion />} />
+          <Route path="/videos/:id" element={<PantallaRevision />} />
           <Route path="/cursada" element={<PantallaCursada />} />
-          <Route path="/chat" element={<PantallaChat />} />
+          <Route path="/cursada/ideas" element={<PantallaIdeas />} />
+          <Route path="/cursada/:id" element={<PantallaMateria />} />
+          <Route path="/cursada/material/:id" element={<PantallaMaterial />} />
+          <Route path="/chat/:id?" element={<PantallaChat />} />
           <Route path="*" element={<Navigate to="/videos" replace />} />
         </Routes>
       </main>

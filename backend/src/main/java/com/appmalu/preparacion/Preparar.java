@@ -1,7 +1,6 @@
 package com.appmalu.preparacion;
 
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -30,9 +29,6 @@ import tools.jackson.databind.json.JsonMapper;
 class Preparar implements Paso {
 
 	private static final Set<String> CURVAS_HDR = Set.of("arib-std-b67", "smpte2084");
-
-	private static final String A_SDR = ",zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,"
-			+ "tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
 
 	private final FFmpeg ffmpeg;
 
@@ -86,7 +82,7 @@ class Preparar implements Paso {
 		}
 
 		Path carpeta = original.getParent();
-		borrarTemporales(carpeta);
+		almacen.borrarTemporales(carpeta);
 		// Nombre único: si la app se cerró de golpe, puede quedar un ffmpeg anterior escribiendo.
 		String temporal = "tmp-" + UUID.randomUUID();
 		String proxy = temporal + ".mp4";
@@ -97,7 +93,7 @@ class Preparar implements Paso {
 					// Versión liviana. El tiempo 0 es el mismo que en el audio y en el render final.
 					"-map", "0:v:0", "-map", "0:a:0",
 					"-vf", "fps=30:start_time=0,scale=540:960:force_original_aspect_ratio=increase,crop=540:960,setsar=1"
-							+ (datos.hdr() ? A_SDR : "") + ",format=yuv420p",
+							+ (datos.hdr() ? FFmpeg.HDR_A_SDR : "") + ",format=yuv420p",
 					// Un cuadro clave por segundo, para saltar rápido entre tramos.
 					"-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-g", "30",
 					"-af", "aresample=48000:async=1:first_pts=0", "-ac", "2", "-c:a", "aac", "-b:a", "96k",
@@ -112,8 +108,7 @@ class Preparar implements Paso {
 			throw sinFfmpeg();
 		}
 		finally {
-			Files.deleteIfExists(carpeta.resolve(proxy));
-			Files.deleteIfExists(carpeta.resolve(audio));
+			almacen.borrarTemporales(carpeta);
 		}
 	}
 
@@ -173,20 +168,7 @@ class Preparar implements Paso {
 	}
 
 	private static ErrorDefinitivo sinFfmpeg() {
-		return new ErrorDefinitivo("Falta FFmpeg en la computadora. Instalalo como dice el README y probá de nuevo.");
-	}
-
-	private static void borrarTemporales(Path carpeta) throws IOException {
-		try (DirectoryStream<Path> viejos = Files.newDirectoryStream(carpeta, "tmp-*")) {
-			for (Path v : viejos) {
-				try {
-					Files.deleteIfExists(v);
-				}
-				catch (IOException e) {
-					// Lo tiene abierto un ffmpeg anterior: se borra en la próxima.
-				}
-			}
-		}
+		return new ErrorDefinitivo(FFmpeg.FALTA);
 	}
 
 }

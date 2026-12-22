@@ -64,6 +64,15 @@ public class VideoRepository {
 			.update() == 1;
 	}
 
+	/** Reserva la fila hasta el final de la transacción. Falso si ya no está terminado. */
+	boolean tomarTerminado(UUID id) {
+		return jdbc.sql("select 1 from video where id = :id and estado = 'TERMINADO' for update")
+			.param("id", id)
+			.query(Integer.class)
+			.optional()
+			.isPresent();
+	}
+
 	public void ponerEstado(UUID id, EstadoVideo estado) {
 		jdbc.sql("update video set estado = :estado where id = :id")
 			.param("id", id)
@@ -78,6 +87,14 @@ public class VideoRepository {
 			.param("duracion", duracion)
 			.param("metadatos", metadatos)
 			.update();
+	}
+
+	/** Si el original tiene colores HDR, que hay que convertir. */
+	public boolean esHdr(UUID id) {
+		return jdbc.sql("select coalesce((metadatos ->> 'hdr')::boolean, false) from video where id = :id")
+			.param("id", id)
+			.query(Boolean.class)
+			.single();
 	}
 
 	public boolean borrar(UUID id) {

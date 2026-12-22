@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.IntConsumer;
 
 import com.appmalu.cola.JobRepository.Job;
+import com.appmalu.comun.Energia;
 import com.appmalu.videos.EstadoVideo;
 import com.appmalu.videos.Video;
 import com.appmalu.videos.VideoBorrado;
@@ -57,7 +58,11 @@ public class Cola {
 
 	@EventListener
 	void alSubir(VideoSubido evento) {
-		jobs.crear(evento.id(), TipoJob.PREPARAR);
+		encolar(evento.id(), TipoJob.PREPARAR);
+	}
+
+	public void encolar(UUID videoId, TipoJob tipo) {
+		jobs.crear(videoId, tipo);
 	}
 
 	/** Corta lo que se esté haciendo con ese video y espera a que suelte sus archivos. */
@@ -104,6 +109,7 @@ public class Cola {
 			j = actual;
 		}
 		if (j != null) {
+			Energia.mantenerDespierta();
 			jobs.latir(j.id());
 		}
 	}
@@ -183,7 +189,7 @@ public class Cola {
 	private void fallar(Job job, String mensaje) {
 		tx.executeWithoutResult((t) -> {
 			jobs.fallar(job.id(), mensaje);
-			videos.ponerEstado(job.videoId(), EstadoVideo.ERROR);
+			videos.ponerEstado(job.videoId(), pasos.get(job.tipo()).alFallar());
 		});
 	}
 

@@ -1,7 +1,11 @@
-# Se suma a la configuración real. Los tests manejan la cola a mano y nunca llaman a Deepgram.
+# Se suma a la configuración real. Los tests manejan la cola a mano y nunca llaman a Deepgram ni a Anthropic.
 appmalu:
   cola-activa: false
   datos: target/datos-test
   deepgram:
     url: http://127.0.0.1:1/
     clave: clave-de-prueba
+  anthropic:
+    url: http://127.0.0.1:1
+    clave: clave-de-prueba
+    tope-mensual: 8

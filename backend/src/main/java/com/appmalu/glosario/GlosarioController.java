@@ -35,11 +35,34 @@ class GlosarioController {
 		return glosario.aprobados();
 	}
 
+	@GetMapping("/sugeridos")
+	List<Termino> sugeridos() {
+		return glosario.sugeridosEnElChat();
+	}
+
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	Termino agregar(@Valid @RequestBody Nuevo nuevo) {
 		return glosario.agregar(nuevo.termino().strip().replaceAll("\\s+", " "))
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
+	}
+
+	@PostMapping("/{id}/aprobar")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void aprobar(@PathVariable long id) {
+		resolver(id, true);
+	}
+
+	@PostMapping("/{id}/rechazar")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void rechazar(@PathVariable long id) {
+		resolver(id, false);
+	}
+
+	private void resolver(long id, boolean aprobar) {
+		if (!glosario.resolver(id, aprobar)) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+		}
 	}
 
 	@DeleteMapping("/{id}")

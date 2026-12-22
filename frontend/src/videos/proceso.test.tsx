@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App';
-import { enParrafos, reloj } from './PantallaTranscripcion';
+import { aFinal, aOriginal, enParrafos, reloj, saltar } from './tiempos';
 
 vi.mock('../freud/EscenaFreud', () => ({ default: () => null }));
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
@@ -29,7 +29,7 @@ test('mientras se procesa actualiza el avance solo, y para al terminar', async (
     .mockResolvedValueOnce(responder([video({ estado: 'PREPARANDO', progreso: 40 })]))
     .mockRejectedValueOnce(new TypeError('sin red'))
     .mockResolvedValue(responder([video({ estado: 'LISTO_PARA_REVISAR' })]));
-  vi.stubGlobal('fetch', pedir);
+  vi.stubGlobal('fetch', (url: string) => (url === '/api/sistema' ? Promise.resolve(responder({})) : pedir(url)));
   abrir('/videos');
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('40');
@@ -64,22 +64,126 @@ test('si falla muestra el motivo y se puede reintentar', async () => {
   expect(await screen.findByText(/^En espera/)).toBeTruthy();
 });
 
-test('muestra las palabras y al tocar una va a ese momento', async () => {
-  const palabras = [
-    { id: 0, texto: 'Hola,', inicio: 0.5, fin: 0.9, confianza: 0.99 },
-    { id: 1, texto: 'Winnicott.', inicio: 62.5, fin: 63, confianza: 0.4 },
-  ];
+const palabras = [
+  { id: 0, texto: 'Hola,', inicio: 0.5, fin: 0.9, confianza: 0.99 },
+  { id: 1, texto: 'Froid.', inicio: 62.5, fin: 63, confianza: 0.4 },
+];
+const revision = (extra: object = {}) => ({
+  palabras,
+  edicion: { ritmo: 'NORMAL', estilo: 'COLOR', color: '#ffe500' },
+  tramos: [[0.4, 1.1], [62.4, 63.2]],
+  grupos: [
+    { ini: 0.5, fin: 1.05, escala: 1, partes: [{ ini: 0.5, texto: 'Hola,' }] },
+    { ini: 62.5, fin: 63.15, escala: 1, partes: [{ ini: 62.5, texto: 'Froid.' }] },
+  ],
+  duracionFinal: 1.5,
+  ...extra,
+});
+
+/** Backend simulado: responde según método y ruta, y anota lo que se le manda. */
+function servidor(rutas: Record<string, () => Response>) {
+  const enviados: [string, unknown][] = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => responder(url.endsWith('/transcripcion') ? palabras : video({ estado: 'LISTO_PARA_REVISAR' }))),
+    vi.fn(async (url: string, o?: RequestInit) => {
+      const clave = `${o?.method ?? 'GET'} ${url.replace('/api/videos/v1', '')}`;
+      if (o?.method) enviados.push([clave, o.body ? JSON.parse(String(o.body)) : null]);
+      return rutas[clave]!();
+    }),
   );
+  return enviados;
+}
+
+test('al tocar una palabra va a ese momento, la corrige y ofrece sumarla al glosario', async () => {
+  const corregida = palabras.map((p) => (p.id === 1 ? { ...p, texto: 'Freud.', confianza: 1 } : p));
+  const enviados = servidor({
+    'GET ': () => responder(video({ estado: 'LISTO_PARA_REVISAR', duracion: 64 })),
+    'GET /revision': () => responder(revision()),
+    'PUT /transcripcion/1': () => responder(revision({ palabras: corregida })),
+    'POST /api/glosario': () => responder({}, 201),
+  });
   const { container } = abrir('/videos/v1');
-  fireEvent.click(await screen.findByRole('button', { name: 'Winnicott.' }));
+  expect(await screen.findByText(/subrayadas/)).toBeTruthy();
+  expect(screen.getByText('Sin los silencios, pasa de 1:04 a 0:01.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Froid.' }));
   expect(container.querySelector('video')!.currentTime).toBe(62.5);
-  fireEvent.seeked(container.querySelector('video')!);
-  expect(screen.getByRole('button', { name: 'Winnicott.' }).className).toContain('resaltado');
-  expect(screen.getByText('1:02')).toBeTruthy();
-  expect(screen.getByText(/subrayadas/)).toBeTruthy();
+  const campo = screen.getByLabelText('Corregir Froid.');
+  fireEvent.change(campo, { target: { value: ' Freud. ' } });
+  fireEvent.keyDown(campo, { key: 'Enter' });
+  expect(await screen.findByRole('button', { name: 'Freud.' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Sumar' }));
+  await vi.waitFor(() =>
+    expect(enviados).toEqual([
+      ['PUT /transcripcion/1', { texto: 'Freud.' }],
+      ['POST /api/glosario', { termino: 'Freud' }],
+    ]),
+  );
+});
+
+test('Escape no cambia nada', async () => {
+  const enviados = servidor({
+    'GET ': () => responder(video({ estado: 'LISTO_PARA_REVISAR', duracion: 64 })),
+    'GET /revision': () => responder(revision()),
+  });
+  abrir('/videos/v1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Hola,' }));
+  const campo = screen.getByLabelText('Corregir Hola,');
+  fireEvent.change(campo, { target: { value: 'x' } });
+  fireEvent.keyDown(campo, { key: 'Escape' });
+  expect(screen.getByRole('button', { name: 'Hola,' })).toBeTruthy();
+  expect(enviados).toEqual([]);
+});
+
+test('guarda el ritmo antes de armar, muestra el avance y al terminar deja descargar', async () => {
+  let estado: object = { estado: 'LISTO_PARA_REVISAR', duracion: 64 };
+  const enviados = servidor({
+    'GET ': () => responder(video(estado)),
+    'GET /revision': () => responder(revision()),
+    'PUT /edicion': () => responder(revision({ edicion: { ritmo: 'AGIL', estilo: 'COLOR', color: '#ffe500' } })),
+    'POST /render': () => new Response(null, { status: 202 }),
+  });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  abrir('/videos/v1');
+  fireEvent.click(await screen.findByRole('radio', { name: 'Ágil' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Armar el video' }));
+  expect(await screen.findByText('Armando el video final')).toBeTruthy();
+  expect(enviados.map(([r]) => r)).toEqual(['PUT /edicion', 'POST /render']);
+
+  estado = { estado: 'RENDERIZANDO', progreso: 55 };
+  await act(() => vi.advanceTimersByTimeAsync(2600));
+  expect(screen.getByText('55%')).toBeTruthy();
+  estado = { estado: 'TERMINADO' };
+  await act(() => vi.advanceTimersByTimeAsync(2600));
+  expect(screen.getByRole('link', { name: 'Descargar' }).getAttribute('download')).toBe('Apego.mp4');
+});
+
+test('avisa hasta cuándo se puede cambiar un video terminado', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => responder(video({ estado: 'TERMINADO', editableHasta: '2026-12-29T15:00:00Z' }))));
+  abrir('/videos/v1');
+  expect(await screen.findByText(/hasta el 29 de diciembre/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Cambiar algo' })).toBeTruthy();
+  cleanup();
+
+  vi.stubGlobal('fetch', vi.fn(async () => responder(video({ estado: 'TERMINADO', editableHasta: null }))));
+  abrir('/videos/v1');
+  expect(await screen.findByText(/^La grabación original ya se borró/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cambiar algo' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Descargar' })).toBeTruthy();
+});
+
+test('avisa si queda poco espacio o falló la copia de seguridad', async () => {
+  const sistema = { espacioLibre: 8.6 * 1024 ** 3, pocoEspacio: true, copiaFallo: true };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => responder(url === '/api/sistema' ? sistema : [])));
+  abrir('/videos');
+  expect((await screen.findByText(/Queda poco espacio/)).parentElement!.textContent).toContain('(8 GB)');
+  expect(screen.getByText(/No se pudo guardar la copia/)).toBeTruthy();
+});
+
+test('pasa entre el tiempo original y el del video cortado', () => {
+  const tramos: [number, number][] = [[1, 2], [4, 5]];
+  expect([0, 1.5, 3, 4.5, 9].map((t) => aFinal(t, tramos))).toEqual([0, 0.5, 1, 1.5, 2]);
+  expect([0, 0.5, 1, 1.5, 9].map((t) => aOriginal(t, tramos))).toEqual([1, 1.5, 4, 4.5, 5]);
+  expect([0, 1.5, 2, 5].map((t) => saltar(t, tramos))).toEqual([1, 1.5, 4, null]);
 });
 
 test('separa párrafos en las pausas', () => {
@@ -95,7 +199,7 @@ test('agrega y quita palabras del glosario', async () => {
     POST: () => responder({ id: 2, termino: 'apego' }, 201),
     DELETE: () => new Response(null, { status: 204 }),
   };
-  vi.stubGlobal('fetch', vi.fn(async (_: string, o?: RequestInit) => respuestas[o?.method ?? 'GET']!()));
+  vi.stubGlobal('fetch', vi.fn(async (url: string, o?: RequestInit) => url.endsWith('/sugeridos') ? responder([]) : respuestas[o?.method ?? 'GET']!()));
   abrir('/videos/glosario');
   await screen.findByText('Lacan');
   fireEvent.change(screen.getByLabelText('Palabra nueva'), { target: { value: ' apego ' } });

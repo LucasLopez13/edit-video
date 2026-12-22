@@ -10,7 +10,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 @Repository
-class TranscripcionRepository {
+public class TranscripcionRepository {
 
 	private final JdbcClient jdbc;
 
@@ -22,13 +22,20 @@ class TranscripcionRepository {
 	}
 
 	/** Las corregidas por ella o, si no tocó nada, las originales. */
-	Optional<List<Palabra>> buscar(UUID videoId) {
+	public Optional<List<Palabra>> buscar(UUID videoId) {
 		return jdbc.sql("select coalesce(corregidas, originales) from transcripcion where video_id = :id")
 			.param("id", videoId)
 			.query(String.class)
 			.optional()
 			.map((texto) -> json.readValue(texto, new TypeReference<List<Palabra>>() {
 			}));
+	}
+
+	public void corregir(UUID videoId, List<Palabra> palabras) {
+		jdbc.sql("update transcripcion set corregidas = cast(:palabras as jsonb) where video_id = :id")
+			.param("id", videoId)
+			.param("palabras", json.writeValueAsString(palabras))
+			.update();
 	}
 
 	void guardar(UUID videoId, String proveedor, List<Palabra> palabras) {

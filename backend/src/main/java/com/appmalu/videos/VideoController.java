@@ -29,9 +29,10 @@ class VideoController {
 	/**
 	 * @param progreso porcentaje de lo que está pasando ahora: la subida o el paso en curso
 	 * @param error qué pasó, si está en ERROR
+	 * @param editableHasta si está terminado, cuándo se borra el original; null si ya se borró
 	 */
 	record Resumen(UUID id, String titulo, EstadoVideo estado, Instant creadoEn, Double duracion, Integer progreso,
-			String error) {
+			String error, Instant editableHasta) {
 	}
 
 	private final VideoRepository videos;
@@ -87,7 +88,10 @@ class VideoController {
 		if (v.estado() == EstadoVideo.SUBIENDO && v.archivo() != null) {
 			progreso = (int) (almacen.tamano(v.archivo()) * 100 / v.tamano());
 		}
-		return new Resumen(v.id(), v.titulo(), v.estado(), v.creadoEn(), v.duracion(), progreso, v.error());
+		Instant editableHasta = v.estado() == EstadoVideo.TERMINADO && v.archivo() != null
+				? almacen.editableHasta(v).orElse(null) : null;
+		return new Resumen(v.id(), v.titulo(), v.estado(), v.creadoEn(), v.duracion(), progreso, v.error(),
+				editableHasta);
 	}
 
 	private Video buscar(UUID id) {

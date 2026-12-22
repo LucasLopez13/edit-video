@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -156,6 +157,82 @@ class ProcesamientoTest {
 			.andExpect(status().isPartialContent())
 			.andExpect(header().string("Content-Type", "video/mp4"))
 			.andExpect(header().longValue("Content-Length", 100));
+	}
+
+	@Test
+	void armaElVideoFinalConLosCortesYLasCorrecciones() throws Exception {
+		// Dice algo al principio y al final: los 3 segundos del medio se van.
+		cuerpo = """
+				{"results":{"channels":[{"alternatives":[{"words":[
+				{"word":"hola","punctuated_word":"Hola","start":0.5,"end":1.0,"confidence":0.99},
+				{"word":"froid","punctuated_word":"Froid.","start":4.0,"end":4.5,"confidence":0.6}]}]}]}}""";
+		subir("mp4", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=30:d=6", "-f", "lavfi", "-i", "sine=d=6", "-shortest");
+		mvc.perform(post("/api/videos/{id}/render", id)).andExpect(status().isConflict());
+		procesar();
+
+		mvc.perform(get("/api/videos/{id}/revision", id))
+			.andExpect(jsonPath("$.edicion.ritmo").value("NORMAL"))
+			.andExpect(jsonPath("$.tramos.length()").value(2))
+			.andExpect(jsonPath("$.tramos[1][0]").value(3.9))
+			.andExpect(jsonPath("$.grupos[0].partes[0].texto").value("Hola"));
+		corregir(1, " Freud. ").andExpect(status().isOk())
+			.andExpect(jsonPath("$.palabras[1].texto").value("Freud."))
+			.andExpect(jsonPath("$.palabras[1].inicio").value(4.0))
+			.andExpect(jsonPath("$.palabras[1].confianza").value(1.0))
+			.andExpect(jsonPath("$.grupos[1].partes[0].texto").value("Freud."));
+		corregir(2, "x").andExpect(status().isNotFound());
+		editar("MARCADOR", "rojo").andExpect(status().isBadRequest());
+		editar("MARCADOR", "#92d8fb").andExpect(status().isOk());
+
+		mvc.perform(get("/api/videos/{id}/archivo", id)).andExpect(status().isNotFound());
+		mvc.perform(post("/api/videos/{id}/render", id)).andExpect(status().isAccepted());
+		mvc.perform(post("/api/videos/{id}/render", id)).andExpect(status().isConflict());
+		editar("CAJA", "#92d8fb").andExpect(status().isConflict());
+		procesar();
+
+		assertThat(video().estado()).as(video().error()).isEqualTo(EstadoVideo.TERMINADO);
+		Path archivo = almacen.deVideo(video(), Almacen.FINAL);
+		var salida = json.readTree(ffmpeg.analizar(archivo)).path("streams");
+		// Tramos de 0,4 a 1,2 s y de 3,9 a 4,7 s: 24 cuadros cada uno (con el redondeo, hasta uno más).
+		assertThat(salida.path(0).path("nb_frames").asInt()).isBetween(48, 50);
+		assertThat(salida.path(0).path("width").asInt()).isEqualTo(1080);
+		assertThat(salida.path(0).path("height").asInt()).isEqualTo(1920);
+		assertThat(salida.path(1).path("duration").asDouble()).isCloseTo(salida.path(0).path("duration").asDouble(),
+				org.assertj.core.data.Offset.offset(0.04));
+		try (var archivos = Files.list(archivo.getParent())) {
+			assertThat(archivos.map((a) -> a.getFileName().toString())).noneMatch((n) -> n.startsWith("tmp-"));
+		}
+		mvc.perform(get("/api/videos/{id}/archivo", id))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "no-cache"));
+
+		// Cambiar algo después de terminado lo devuelve a revisión, y el próximo video hereda el estilo.
+		corregir(0, "Buenas").andExpect(status().isOk());
+		assertThat(video().estado()).isEqualTo(EstadoVideo.LISTO_PARA_REVISAR);
+		subir("mp4", "-f", "lavfi", "-i", "testsrc2=s=360x640:d=5", "-f", "lavfi", "-i", "sine=d=5", "-shortest");
+		procesar();
+		mvc.perform(get("/api/videos/{id}/revision", id)).andExpect(jsonPath("$.edicion.estilo").value("MARCADOR"));
+	}
+
+	@Test
+	void siNoSePuedeArmarSigueEnRevisionConElMotivo() throws Exception {
+		subir("mp4", "-f", "lavfi", "-i", "testsrc2=s=320x240:d=1", "-f", "lavfi", "-i", "sine=d=1", "-shortest");
+		procesar();
+		Files.delete(almacen.resolver(video().archivo()));
+		mvc.perform(post("/api/videos/{id}/render", id)).andExpect(status().isAccepted());
+		procesar();
+		assertThat(video().estado()).isEqualTo(EstadoVideo.LISTO_PARA_REVISAR);
+		assertThat(video().error()).contains("Ya no está el video original");
+	}
+
+	private org.springframework.test.web.servlet.ResultActions corregir(int palabra, String texto) throws Exception {
+		return mvc.perform(put("/api/videos/{id}/transcripcion/{p}", id, palabra).contentType(MediaType.APPLICATION_JSON)
+			.content(json.writeValueAsString(java.util.Map.of("texto", texto))));
+	}
+
+	private org.springframework.test.web.servlet.ResultActions editar(String estilo, String color) throws Exception {
+		return mvc.perform(put("/api/videos/{id}/edicion", id).contentType(MediaType.APPLICATION_JSON)
+			.content(json.writeValueAsString(java.util.Map.of("ritmo", "NORMAL", "estilo", estilo, "color", color))));
 	}
 
 	@Test
