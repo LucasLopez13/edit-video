@@ -14,13 +14,46 @@ export interface Video {
   titulo: string;
   estado: keyof typeof ESTADOS;
   creadoEn: string;
-  /** Porcentaje recibido; solo mientras está SUBIENDO. */
-  subido?: number | null;
+  /** Porcentaje de la subida o del paso en curso. */
+  progreso?: number | null;
+  /** Qué pasó, si está en ERROR. */
+  error?: string | null;
 }
 
+/** Tiempos en segundos respecto del video original. */
+export interface Palabra {
+  id: number;
+  texto: string;
+  inicio: number;
+  fin: number;
+  confianza: number;
+}
+
+/** La computadora está trabajando en él, o lo tiene en la fila. */
+export const enProceso = (v: Video) =>
+  ['SUBIDO', 'PREPARANDO', 'TRANSCRIBIENDO', 'RENDERIZANDO'].includes(v.estado);
+
 export async function listarVideos(signal?: AbortSignal): Promise<Video[]> {
-  const r = await fetch('/api/videos', { signal });
-  if (!r.ok) throw new Error(`GET /api/videos respondió ${r.status}`);
+  return leer('/api/videos', signal);
+}
+
+export async function verVideo(id: string, signal?: AbortSignal): Promise<Video> {
+  return leer(`/api/videos/${id}`, signal);
+}
+
+export async function verTranscripcion(id: string, signal?: AbortSignal): Promise<Palabra[]> {
+  return leer(`/api/videos/${id}/transcripcion`, signal);
+}
+
+export async function reintentarVideo(id: string): Promise<void> {
+  const r = await fetch(`/api/videos/${id}/reintentar`, { method: 'POST' });
+  // 409: ya estaba en la fila.
+  if (!r.ok && r.status !== 409) throw new Error(`POST reintentar respondió ${r.status}`);
+}
+
+async function leer<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error(`GET ${url} respondió ${r.status}`);
   return r.json();
 }
 

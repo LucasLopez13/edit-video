@@ -19,12 +19,15 @@ import com.appmalu.videos.Almacen;
 import com.appmalu.videos.EstadoVideo;
 import com.appmalu.videos.Video;
 import com.appmalu.videos.VideoRepository;
+import com.appmalu.videos.VideoSubido;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.util.unit.DataSize;
 
@@ -51,13 +54,20 @@ class SubidaService {
 
 	private final Almacen almacen;
 
+	private final ApplicationEventPublisher eventos;
+
+	private final TransactionTemplate tx;
+
 	private final long maximo;
 
 	private final Set<UUID> recibiendo = ConcurrentHashMap.newKeySet();
 
-	SubidaService(VideoRepository videos, Almacen almacen, @Value("${appmalu.tamano-maximo}") DataSize maximo) {
+	SubidaService(VideoRepository videos, Almacen almacen, ApplicationEventPublisher eventos, TransactionTemplate tx,
+			@Value("${appmalu.tamano-maximo}") DataSize maximo) {
 		this.videos = videos;
 		this.almacen = almacen;
+		this.eventos = eventos;
+		this.tx = tx;
 		this.maximo = maximo.toBytes();
 	}
 
@@ -138,10 +148,15 @@ class SubidaService {
 	}
 
 	private void terminarSiEstaCompleto(Video video, long recibido) {
-		if (recibido == video.tamano()
-				&& videos.cambiarEstado(video.id(), EstadoVideo.SUBIENDO, EstadoVideo.SUBIDO)) {
-			log.info("Video {} recibido completo ({} bytes)", video.id(), recibido);
+		if (recibido != video.tamano()) {
+			return;
 		}
+		tx.executeWithoutResult((t) -> {
+			if (videos.cambiarEstado(video.id(), EstadoVideo.SUBIENDO, EstadoVideo.SUBIDO)) {
+				eventos.publishEvent(new VideoSubido(video.id()));
+				log.info("Video {} recibido completo ({} bytes)", video.id(), recibido);
+			}
+		});
 	}
 
 	private Video buscar(UUID id) {

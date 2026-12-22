@@ -19,6 +19,10 @@ Todos los comandos se corren desde la raíz, en PowerShell.
 
 Copiar `.env.example` como `.env` y completar `DB_PASSWORD` y `DEEPGRAM_API_KEY`. Si el puerto 5432 está ocupado, cambiar `DB_PORT`.
 
+Si la app avisa que falta FFmpeg, poner su carpeta en `FFMPEG_DIR`.
+
+El audio de cada video que se sube se envía a Deepgram para transcribirlo. El video no sale de la PC.
+
 ## PC de desarrollo
 
 ```powershell

@@ -1,12 +1,16 @@
 import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { Pantalla, Vacio } from '../comun/Pantalla';
-import { borrarVideo, ESTADOS, listarVideos, type Video } from './api';
+import { borrarVideo, enProceso, ESTADOS, listarVideos, reintentarVideo, type Video } from './api';
 import { MuestraSubtitulos } from './MuestraSubtitulos';
-import { BOTON_LLENO, PanelSubida } from './PanelSubida';
+import { BOTON_BORDE, BOTON_LLENO, PanelSubida } from './PanelSubida';
 import { useSubida, useTerminadas } from './subida';
 
 type Carga = { fase: 'cargando' } | { fase: 'error' } | { fase: 'lista'; videos: Video[] };
+
+/** Cada cuánto se mira el avance, en milisegundos. */
+const ESPERA = 2500;
 
 const fecha = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long' });
 
@@ -21,7 +25,8 @@ export function PantallaVideos() {
     listarVideos(signal)
       .then((videos) => setCarga({ fase: 'lista', videos }))
       .catch(() => {
-        if (!signal?.aborted) setCarga({ fase: 'error' });
+        // Si la lista ya se ve, un corte pasajero no la borra: con una copia nueva se vuelve a intentar.
+        if (!signal?.aborted) setCarga((c) => (c.fase === 'lista' ? { ...c } : { fase: 'error' }));
       });
   }, []);
 
@@ -30,6 +35,16 @@ export function PantallaVideos() {
     cargar(control.signal);
     return () => control.abort();
   }, [cargar, terminadas]);
+
+  useEffect(() => {
+    if (carga.fase !== 'lista' || !carga.videos.some(enProceso)) return;
+    const control = new AbortController();
+    const reloj = setTimeout(() => cargar(control.signal), ESPERA);
+    return () => {
+      clearTimeout(reloj);
+      control.abort();
+    };
+  }, [carga, cargar]);
 
   // La que se está subiendo ya se ve en el panel.
   const enCurso = 'videoId' in subida ? subida.videoId : undefined;
@@ -68,40 +83,85 @@ export function PantallaVideos() {
           <PanelSubida />
           <ul className="mt-8 divide-y divide-borde border-t border-borde lg:max-w-3xl">
             {videos.map((v) => (
-              <Fila key={v.id} video={v} alBorrar={() => cargar()} />
+              <Fila key={v.id} video={v} alCambiar={() => cargar()} />
             ))}
           </ul>
         </>
+      )}
+
+      {carga.fase === 'lista' && (
+        <p className="mt-8 text-lg">
+          <Link to="/videos/glosario" className="inline-flex min-h-12 items-center text-acento underline underline-offset-4">
+            Glosario de palabras difíciles
+          </Link>
+        </p>
       )}
     </Pantalla>
   );
 }
 
-function Fila({ video: v, alBorrar }: { video: Video; alBorrar: () => void }) {
-  const [fallo, setFallo] = useState(false);
+function Fila({ video: v, alCambiar }: { video: Video; alCambiar: () => void }) {
+  const [fallo, setFallo] = useState('');
 
   const borrar = async () => {
     if (!confirm(`¿Borrar "${v.titulo}"? No se puede deshacer.`)) return;
     try {
       await borrarVideo(v.id);
-      alBorrar();
+      alCambiar();
     } catch {
-      setFallo(true);
+      setFallo('No se pudo borrar. Probá de nuevo.');
+    }
+  };
+
+  const reintentar = async () => {
+    setFallo('');
+    try {
+      await reintentarVideo(v.id);
+      alCambiar();
+    } catch {
+      setFallo('No se pudo reintentar. Revisá la conexión.');
     }
   };
 
   return (
     <li className="flex items-center gap-3 py-4">
       <div className="min-w-0 flex-1">
-        <p className="font-titulo text-xl font-semibold wrap-anywhere">{v.titulo}</p>
+        <p className="font-titulo text-xl font-semibold wrap-anywhere">
+          {v.estado === 'LISTO_PARA_REVISAR' || v.estado === 'TERMINADO' ? (
+            <Link to={`/videos/${v.id}`} className="text-acento underline underline-offset-4">
+              {v.titulo}
+            </Link>
+          ) : (
+            v.titulo
+          )}
+        </p>
         <p className={v.estado === 'ERROR' ? 'text-corrector' : 'text-tinta-suave'}>
           {v.estado === 'SUBIENDO'
-            ? `Quedó en ${v.subido ?? 0}%. Para seguir, elegí el mismo video.`
-            : `${ESTADOS[v.estado]}, ${fecha.format(new Date(v.creadoEn))}`}
+            ? `Quedó en ${v.progreso ?? 0}%. Para seguir, elegí el mismo video.`
+            : v.estado === 'ERROR' && v.error
+              ? v.error
+              : `${ESTADOS[v.estado]}, ${fecha.format(new Date(v.creadoEn))}`}
         </p>
+        {v.estado === 'PREPARANDO' && v.progreso != null && (
+          <div
+            role="progressbar"
+            aria-label={`Preparando ${v.titulo}`}
+            aria-valuenow={v.progreso}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="mt-2 h-2 max-w-md overflow-hidden rounded-full bg-borde/40"
+          >
+            <div className="h-full rounded-full bg-acento" style={{ width: `${v.progreso}%` }} />
+          </div>
+        )}
+        {v.estado === 'ERROR' && (
+          <button type="button" onClick={() => void reintentar()} className={`${BOTON_BORDE} mt-3`}>
+            Reintentar
+          </button>
+        )}
         {fallo && (
           <p role="alert" className="text-corrector">
-            No se pudo borrar. Probá de nuevo.
+            {fallo}
           </p>
         )}
       </div>

@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "appmalu.datos=target/datos-test")
+@SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
 class VideoApiTest {

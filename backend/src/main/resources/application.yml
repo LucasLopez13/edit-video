@@ -10,6 +10,11 @@ spring:
     password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: 5
+  task:
+    scheduling:
+      # Uno para la cola, uno para su latido y uno para la limpieza.
+      pool:
+        size: 3
   web:
     resources:
       cache:
@@ -29,6 +34,15 @@ appmalu:
   # Videos y archivos de trabajo. Relativa a la raíz del repo, desde donde arranca iniciar.ps1.
   datos: ${DATA_DIR:data}
   tamano-maximo: 2GB
+  duracion-maxima: 10m
+  ffmpeg:
+    # Vacía: se busca en el PATH.
+    carpeta: ${FFMPEG_DIR:}
+    # 0: usa todos los núcleos.
+    hilos: ${FFMPEG_HILOS:0}
+  deepgram:
+    url: https://api.deepgram.com/v1/listen
+    clave: ${DEEPGRAM_API_KEY:}
 
 management:
   endpoints:

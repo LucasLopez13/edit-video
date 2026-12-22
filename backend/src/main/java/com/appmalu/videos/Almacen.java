@@ -16,6 +16,12 @@ import org.springframework.util.FileSystemUtils;
 @Component
 public class Almacen {
 
+	/** Versión liviana para verla en el navegador. */
+	public static final String PROXY = "proxy.mp4";
+
+	/** Audio para transcribir. */
+	public static final String AUDIO = "audio.flac";
+
 	private final Path raiz;
 
 	Almacen(@Value("${appmalu.datos}") Path raiz) throws IOException {
@@ -30,6 +36,11 @@ public class Almacen {
 
 	public Path resolver(String archivo) {
 		return raiz.resolve(archivo);
+	}
+
+	/** Un archivo de trabajo, al lado del original. */
+	public Path deVideo(Video video, String nombre) {
+		return resolver(video.archivo()).resolveSibling(nombre);
 	}
 
 	/** Bytes en disco; 0 si todavía no existe. */

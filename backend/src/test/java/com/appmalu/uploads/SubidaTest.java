@@ -89,7 +89,7 @@ class SubidaTest {
 		mvc.perform(get("/api/videos"))
 			.andExpect(jsonPath("$[0].titulo").value("Transferencia"))
 			.andExpect(jsonPath("$[0].estado").value("SUBIENDO"))
-			.andExpect(jsonPath("$[0].subido").value(60));
+			.andExpect(jsonPath("$[0].progreso").value(60));
 
 		enviar(url, 6, "6789").andExpect(status().isNoContent()).andExpect(header().string("Upload-Offset", "10"));
 		var video = videos.listar().getFirst();

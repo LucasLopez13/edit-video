@@ -13,7 +13,13 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class VideoRepository {
 
-	private static final String CAMPOS = "select id, titulo, estado, creado_en, archivo, tamano from video ";
+	private static final String CAMPOS = """
+			select v.id, v.titulo, v.estado, v.creado_en, v.archivo, v.tamano, v.duracion, j.progreso, j.error
+			from video v
+			left join lateral (
+			    select case when estado = 'EN_CURSO' then progreso end as progreso, error
+			    from job where video_id = v.id order by id desc limit 1) j on true
+			""";
 
 	private final JdbcClient jdbc;
 
@@ -23,18 +29,18 @@ public class VideoRepository {
 
 	/** Del más nuevo al más viejo. */
 	public List<Video> listar() {
-		return jdbc.sql(CAMPOS + "order by creado_en desc, id").query(VideoRepository::leer).list();
+		return jdbc.sql(CAMPOS + "order by v.creado_en desc, v.id").query(VideoRepository::leer).list();
 	}
 
 	public List<Video> listar(EstadoVideo estado) {
-		return jdbc.sql(CAMPOS + "where estado = :estado")
+		return jdbc.sql(CAMPOS + "where v.estado = :estado")
 			.param("estado", estado.name())
 			.query(VideoRepository::leer)
 			.list();
 	}
 
 	public Optional<Video> buscar(UUID id) {
-		return jdbc.sql(CAMPOS + "where id = :id").param("id", id).query(VideoRepository::leer).optional();
+		return jdbc.sql(CAMPOS + "where v.id = :id").param("id", id).query(VideoRepository::leer).optional();
 	}
 
 	/** Crea el video en estado SUBIENDO. */
@@ -58,6 +64,22 @@ public class VideoRepository {
 			.update() == 1;
 	}
 
+	public void ponerEstado(UUID id, EstadoVideo estado) {
+		jdbc.sql("update video set estado = :estado where id = :id")
+			.param("id", id)
+			.param("estado", estado.name())
+			.update();
+	}
+
+	/** @param metadatos JSON con lo que se sabe del original */
+	public void guardarDatos(UUID id, double duracion, String metadatos) {
+		jdbc.sql("update video set duracion = :duracion, metadatos = cast(:metadatos as jsonb) where id = :id")
+			.param("id", id)
+			.param("duracion", duracion)
+			.param("metadatos", metadatos)
+			.update();
+	}
+
 	public boolean borrar(UUID id) {
 		return jdbc.sql("delete from video where id = :id").param("id", id).update() == 1;
 	}
@@ -69,7 +91,10 @@ public class VideoRepository {
 				EstadoVideo.valueOf(rs.getString("estado")),
 				rs.getObject("creado_en", OffsetDateTime.class).toInstant(),
 				rs.getString("archivo"),
-				rs.getObject("tamano", Long.class));
+				rs.getObject("tamano", Long.class),
+				rs.getObject("duracion", Double.class),
+				rs.getObject("progreso", Integer.class),
+				rs.getString("error"));
 	}
 
 }

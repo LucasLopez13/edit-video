@@ -1,0 +1,7 @@
+# Se suma a la configuración real. Los tests manejan la cola a mano y nunca llaman a Deepgram.
+appmalu:
+  cola-activa: false
+  datos: target/datos-test
+  deepgram:
+    url: http://127.0.0.1:1/
+    clave: clave-de-prueba

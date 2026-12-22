@@ -1,0 +1,111 @@
+import { X } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { Pantalla } from '../comun/Pantalla';
+import { BOTON_LLENO } from '../videos/PanelSubida';
+
+interface Termino {
+  id: number;
+  termino: string;
+}
+
+const alfabetico = (a: Termino, b: Termino) => a.termino.localeCompare(b.termino, 'es');
+
+export function PantallaGlosario() {
+  const [terminos, setTerminos] = useState<Termino[] | null>(null);
+  const [nuevo, setNuevo] = useState('');
+  const [aviso, setAviso] = useState('');
+
+  useEffect(() => {
+    const control = new AbortController();
+    fetch('/api/glosario', { signal: control.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((lista: Termino[]) => setTerminos(lista.sort(alfabetico)))
+      .catch(() => {
+        if (!control.signal.aborted) setAviso('No se pudo cargar el glosario. Revisá la conexión y volvé a entrar.');
+      });
+    return () => control.abort();
+  }, []);
+
+  const agregar = async (e: FormEvent) => {
+    e.preventDefault();
+    const termino = nuevo.trim();
+    if (!termino) return;
+    setAviso('');
+    try {
+      const r = await fetch('/api/glosario', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ termino }),
+      });
+      if (r.status === 409) {
+        setAviso(`"${termino}" ya estaba en el glosario.`);
+        return;
+      }
+      if (!r.ok) throw new Error(String(r.status));
+      const creado: Termino = await r.json();
+      setTerminos((t) => [...(t ?? []), creado].sort(alfabetico));
+      setNuevo('');
+    } catch {
+      setAviso('No se pudo agregar. Probá de nuevo.');
+    }
+  };
+
+  const quitar = async (t: Termino) => {
+    setAviso('');
+    try {
+      const r = await fetch(`/api/glosario/${t.id}`, { method: 'DELETE' });
+      if (!r.ok) throw new Error(String(r.status));
+      setTerminos((lista) => lista?.filter((x) => x.id !== t.id) ?? null);
+    } catch {
+      setAviso('No se pudo quitar. Probá de nuevo.');
+    }
+  };
+
+  return (
+    <>
+      <Link to="/videos" className="mb-4 inline-flex min-h-12 items-center text-lg text-acento underline underline-offset-4">
+        Volver a mis videos
+      </Link>
+      <Pantalla titulo="Glosario">
+        <p className="mb-6 max-w-[50ch] text-lg leading-relaxed text-tinta-suave">
+          Autores y términos que usás en tus videos. Ayudan a que los subtítulos los escriban bien. Los cambios valen para
+          los próximos videos que subas.
+        </p>
+        <form onSubmit={agregar} className="mb-2 flex max-w-md flex-wrap gap-3">
+          <input
+            value={nuevo}
+            onChange={(e) => setNuevo(e.target.value)}
+            maxLength={60}
+            aria-label="Palabra nueva"
+            placeholder="Por ejemplo, holding"
+            autoComplete="off"
+            className="min-h-12 min-w-0 flex-1 rounded-full border-2 border-borde bg-hoja px-5 text-lg placeholder:text-tinta-suave"
+          />
+          <button type="submit" className={BOTON_LLENO}>
+            Agregar
+          </button>
+        </form>
+        <p role="status" className="mb-4 min-h-6 text-corrector">{aviso}</p>
+        {terminos && (
+          <ul className="flex flex-wrap gap-2 lg:max-w-3xl">
+            {terminos.map((t) => (
+              <li key={t.id} className="flex items-center rounded-full border-2 border-borde bg-hoja pl-4 text-lg">
+                {t.termino}
+                <button
+                  type="button"
+                  aria-label={`Quitar ${t.termino}`}
+                  title="Quitar"
+                  onClick={() => void quitar(t)}
+                  className="grid size-11 cursor-pointer place-items-center rounded-full text-tinta-suave hover:text-corrector"
+                >
+                  <X aria-hidden size={18} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Pantalla>
+    </>
+  );
+}

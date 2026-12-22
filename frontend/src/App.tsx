@@ -3,6 +3,8 @@ import { Navigate, NavLink, Route, Routes } from 'react-router';
 import { PantallaChat } from './chat/PantallaChat';
 import { BotonTema } from './comun/BotonTema';
 import { PantallaCursada } from './cursada/PantallaCursada';
+import { PantallaGlosario } from './glosario/PantallaGlosario';
+import { PantallaTranscripcion } from './videos/PantallaTranscripcion';
 import { PantallaVideos } from './videos/PantallaVideos';
 
 const SECCIONES = [
@@ -21,6 +23,8 @@ export function App() {
         {/* Las rutas nuevas también van en InterfazConfig.java */}
         <Routes>
           <Route path="/videos" element={<PantallaVideos />} />
+          <Route path="/videos/glosario" element={<PantallaGlosario />} />
+          <Route path="/videos/:id" element={<PantallaTranscripcion />} />
           <Route path="/cursada" element={<PantallaCursada />} />
           <Route path="/chat" element={<PantallaChat />} />
           <Route path="*" element={<Navigate to="/videos" replace />} />
