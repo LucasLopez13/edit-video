@@ -1,5 +1,5 @@
 # Inicia la app compilada. Antes hay que correr scripts/compilar.ps1 y tener la base encendida.
-# Con -Siempre la vuelve a iniciar si se cierra, y guarda el registro en data\malu.log. Asi la usa arranque.ps1.
+# Con -Siempre la vuelve a iniciar si se cierra, y guarda el registro en data\insight.log. Asi la usa arranque.ps1.
 param([switch]$Siempre)
 $raiz = Split-Path $PSScriptRoot
 $jar = "$raiz\backend\target\backend-0.0.1-SNAPSHOT.jar"
@@ -13,6 +13,6 @@ if (-not $Siempre) {
 }
 while ($true) {
   # Al prender la PC, la base puede tardar mas que la app: falla y se reintenta.
-  & $java -Xmx512m -jar $jar --logging.file.name=data/malu.log | Out-Null
+  & $java -Xmx512m -jar $jar --logging.file.name=data/insight.log | Out-Null
   Start-Sleep -Seconds 15
 }

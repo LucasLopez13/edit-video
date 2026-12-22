@@ -5,6 +5,7 @@ import { App } from './App';
 
 // jsdom no tiene WebGL.
 vi.mock('./freud/EscenaFreud', () => ({ default: () => null }));
+vi.mock('./freud/EscenaPiaget', () => ({ default: () => null }));
 
 // jsdom no tiene matchMedia: dispositivo en modo claro.
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;

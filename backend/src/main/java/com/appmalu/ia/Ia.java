@@ -44,8 +44,11 @@ public interface Ia {
 	/** Una respuesta en curso, que puede llevar varias vueltas. Se usa desde un solo hilo. */
 	interface Charla {
 
-		/** @param alEscribir recibe el texto a medida que llega */
-		Vuelta seguir(Consumer<String> alEscribir) throws IOException;
+		/**
+		 * @param alEscribir recibe el texto a medida que llega
+		 * @param alEmpezarDeNuevo se cortó: lo que escribió en esta vuelta no vale y viene otra vez
+		 */
+		Vuelta seguir(Consumer<String> alEscribir, Runnable alEmpezarDeNuevo) throws IOException;
 
 		/** Lo que pidió en la última vuelta, en el mismo orden. */
 		void agregar(List<Resultado> resultados);

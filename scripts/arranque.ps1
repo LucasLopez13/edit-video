@@ -4,8 +4,8 @@ param([switch]$Quitar)
 $ErrorActionPreference = 'Stop'
 
 if ($Quitar) {
-  Stop-ScheduledTask -TaskName Malu
-  Unregister-ScheduledTask -TaskName Malu -Confirm:$false
+  Stop-ScheduledTask -TaskName Insight
+  Unregister-ScheduledTask -TaskName Insight -Confirm:$false
   Write-Host 'Listo: ya no se inicia sola.'
   return
 }
@@ -16,6 +16,6 @@ $cuando = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME
 # Sin esto Windows la corta a los 3 dias o al desenchufar, y le da menos prioridad para usar el disco.
 $ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
   -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -Priority 5
-Register-ScheduledTask -TaskName Malu -Action $accion -Trigger $cuando -Settings $ajustes -Force | Out-Null
-Start-ScheduledTask -TaskName Malu
-Write-Host 'Listo: se inicio ahora y se va a iniciar sola. El registro queda en data\malu.log'
+Register-ScheduledTask -TaskName Insight -Action $accion -Trigger $cuando -Settings $ajustes -Force | Out-Null
+Start-ScheduledTask -TaskName Insight
+Write-Host 'Listo: se inicio ahora y se va a iniciar sola. El registro queda en data\insight.log'

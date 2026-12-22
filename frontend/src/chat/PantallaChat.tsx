@@ -1,5 +1,5 @@
 import { ArrowUp, Check, Copy, Trash2 } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { AvisoDatos } from '../comun/AvisoDatos';
 import { BOTON_BORDE, BOTON_TEXTO } from '../comun/botones';
@@ -16,7 +16,11 @@ import {
   NoEnviado,
   preguntar,
 } from './api';
+import { EnVivo, type Respondiendo } from './EnVivo';
 import { Texto } from './Texto';
+
+// Three.js pesa: se descarga aparte, después de mostrar la pantalla.
+const EscenaPiaget = lazy(() => import('../freud/EscenaPiaget'));
 
 const ESPERA = 2000;
 
@@ -30,7 +34,7 @@ export function PantallaChat() {
 
   const [mensajes, setMensajes] = useState<Mensaje[] | null>(null);
   const [texto, setTexto] = useState(pedido);
-  const [enVivo, setEnVivo] = useState<{ paso: string; texto: string } | null>(null);
+  const [enVivo, setEnVivo] = useState<Respondiendo | null>(null);
   const [fallo, setFallo] = useState(false);
   const [aviso, setAviso] = useState('');
   const control = useRef<AbortController | null>(null);
@@ -91,7 +95,7 @@ export function PantallaChat() {
     control.current = propio;
     let c = conversacion;
     setAviso('');
-    setEnVivo({ paso: 'Pensando', texto: '' });
+    setEnVivo({ paso: 'Pensando', texto: '', fin: null });
     setMensajes(
       pregunta === null
         ? anteriores.slice(0, -1)
@@ -111,10 +115,8 @@ export function PantallaChat() {
           },
           paso: (paso) => setEnVivo((v) => v && { ...v, paso }),
           texto: (pedazo) => setEnVivo((v) => v && { ...v, texto: v.texto + pedazo }),
-          fin: (m) => {
-            setEnVivo(null);
-            setMensajes((l) => [...(l ?? []), m]);
-          },
+          corregir: (texto) => setEnVivo((v) => v && { ...v, texto, paso: 'Se cortó, empiezo de nuevo' }),
+          fin: (fin) => setEnVivo((v) => v && { ...v, fin }),
         },
         propio.signal,
       );
@@ -138,20 +140,35 @@ export function PantallaChat() {
   };
 
   const redactor = (
-    <Redactor texto={texto} alCambiar={setTexto} alEnviar={() => enviar(texto)} ocupado={!!enVivo || escribiendo} aviso={aviso} />
+    <Redactor
+      texto={texto}
+      alCambiar={setTexto}
+      alEnviar={() => enviar(texto)}
+      ocupado={!!enVivo || escribiendo}
+      hablando={!!enVivo?.texto}
+      aviso={aviso}
+    />
   );
+  const terminar = (m: Mensaje) => {
+    setEnVivo(null);
+    setMensajes((l) => [...(l ?? []), m]);
+  };
 
+  // El redactor ocupa siempre el mismo lugar del árbol: así Piaget no se vuelve a cargar al empezar una charla.
   if (conversacion === null && !enVivo && !mensajes) {
     return (
-      <Pantalla titulo="Chat">
-        <Inicio alElegir={enviar} />
+      <>
+        <Pantalla titulo="Chat">
+          <Inicio alElegir={enviar} />
+        </Pantalla>
         {redactor}
-      </Pantalla>
+      </>
     );
   }
 
   return (
     <>
+      <>
       <Volver a="/chat">Volver a mis charlas</Volver>
       <h1 className="sr-only">Conversación</h1>
       <div className="flex-1 lg:max-w-3xl">
@@ -177,18 +194,12 @@ export function PantallaChat() {
                 <li key={i} role="status" className="text-lg text-tinta-suave">Escribiendo…</li>
               ),
             )}
-            {enVivo && (
-              <li>
-                {enVivo.texto && <Texto texto={enVivo.texto} fuentes={[]} />}
-                <p role="status" className={`text-lg text-tinta-suave ${enVivo.texto ? 'sr-only' : ''}`}>
-                  {enVivo.texto ? 'Escribiendo' : enVivo.paso}…
-                </p>
-              </li>
-            )}
+            {enVivo && <EnVivo {...enVivo} alTerminar={terminar} />}
           </ol>
         )}
         <div ref={final} className="scroll-mb-60" />
       </div>
+      </>
       {mensajes && redactor}
     </>
   );
@@ -239,12 +250,15 @@ function Redactor({
   alCambiar,
   alEnviar,
   ocupado,
+  hablando,
   aviso,
 }: {
   texto: string;
   alCambiar: (t: string) => void;
   alEnviar: () => void;
   ocupado: boolean;
+  /** Ya empezó a llegar la respuesta. */
+  hablando: boolean;
   aviso: string;
 }) {
   const enviar = (e: FormEvent) => {
@@ -263,7 +277,15 @@ function Redactor({
       className="sticky bottom-[calc(4rem+2px+env(safe-area-inset-bottom))] -mx-5 mt-8 -mb-8 bg-papel px-5 py-3 md:mx-0 md:px-0 lg:bottom-0 lg:max-w-3xl lg:pb-8"
     >
       <p role="status" className="text-corrector">{aviso}</p>
-      <div className="flex items-end gap-2 rounded-3xl border-2 border-borde bg-hoja p-1.5 has-focus-visible:border-acento">
+      <div className="flex items-end gap-2.5">
+        {/* La cabeza asoma por arriba del círculo. */}
+        <div aria-hidden className="pointer-events-none relative -mt-4 h-23 w-18 shrink-0 overflow-hidden rounded-b-full lg:h-26 lg:w-20">
+          <div className="absolute inset-x-0 bottom-0 aspect-square rounded-full bg-escenario" />
+          <Suspense fallback={null}>
+            <EscenaPiaget hablando={hablando} pensando={ocupado && !hablando} />
+          </Suspense>
+        </div>
+        <div className="flex min-w-0 flex-1 items-end gap-2 rounded-3xl border-2 border-borde bg-hoja p-1.5 has-focus-visible:border-acento">
         <textarea
           value={texto}
           onChange={(e) => alCambiar(e.target.value)}
@@ -271,7 +293,7 @@ function Redactor({
           rows={1}
           maxLength={8000}
           aria-label="Tu mensaje"
-          placeholder="Pedí una idea o un guion"
+          placeholder="Pedí una idea"
           className="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-3.5 py-2 text-lg outline-none placeholder:text-tinta-suave"
         />
         <button
@@ -283,6 +305,7 @@ function Redactor({
         >
           <ArrowUp aria-hidden size={22} strokeWidth={2.6} />
         </button>
+        </div>
       </div>
     </form>
   );

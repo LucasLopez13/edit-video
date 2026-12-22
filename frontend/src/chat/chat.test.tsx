@@ -5,6 +5,9 @@ import { App } from '../App';
 import { Texto } from './Texto';
 
 vi.mock('../freud/EscenaFreud', () => ({ default: () => null }));
+vi.mock('../freud/EscenaPiaget', () => ({
+  default: (a: { hablando: boolean; pensando: boolean }) => <i data-testid="piaget">{a.hablando ? 'habla' : a.pensando ? 'piensa' : 'espera'}</i>,
+}));
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 
 const abrir = (ruta: string | { pathname: string; state: unknown }) =>
@@ -62,20 +65,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('si la respuesta se corta, borra lo escrito y sigue con la nueva', async () => {
+  const canal = enVivo();
+  servidor({ ...VACIO, 'POST /api/conversaciones': canal.respuesta });
+  abrir('/chat');
+  fireEvent.click(await screen.findByRole('button', { name: 'Dame 3 ideas para empezar a publicar' }));
+  await canal.mandar(evento('inicio', { conversacionId: 3 }) + evento('texto', { texto: 'Uno' }));
+  expect(await screen.findByText('Uno')).toBeTruthy();
+  await canal.mandar(evento('corregir', { texto: '' }));
+  expect(await screen.findByText('Se cortó, empiezo de nuevo…')).toBeTruthy();
+  expect(screen.queryByText('Uno')).toBeNull();
+  await canal.mandar(evento('texto', { texto: 'Dos' }) + evento('fin', mensaje({ contenido: 'Dos' })));
+  expect(await screen.findByText('Dos')).toBeTruthy();
+  await canal.cerrar();
+});
+
 test('sin materias ofrece ideas generales y muestra la respuesta mientras se escribe', async () => {
   const canal = enVivo();
   const enviados = servidor({ ...VACIO, 'POST /api/conversaciones': canal.respuesta });
   abrir('/chat');
   fireEvent.click(await screen.findByRole('button', { name: 'Dame 3 ideas para empezar a publicar' }));
   expect(await screen.findByText('Pensando…')).toBeTruthy();
+  expect((await screen.findByTestId('piaget')).textContent).toBe('piensa');
   await canal.mandar(evento('inicio', { conversacionId: 3 }) + evento('paso', { texto: 'Buscando en tus apuntes' }));
   expect(screen.getByText('Buscando en tus apuntes…')).toBeTruthy();
   // Cortado en cualquier lado, incluso en el medio de una letra con tilde.
   await canal.mandar1x1(evento('texto', { texto: 'El sostén [s1' }));
-  expect(screen.getByText('El sostén')).toBeTruthy();
+  expect(await screen.findByText('El sostén')).toBeTruthy();
+  expect(screen.getByTestId('piaget').textContent).toBe('habla');
   await canal.mandar(evento('fin', mensaje({ contenido: 'El sostén [s12].', fuentes: [fuente] })));
   await canal.cerrar();
-  expect(screen.getByRole('link', { name: 'Teórico 3' }).getAttribute('href')).toBe('/cursada/material/5');
+  expect((await screen.findByRole('link', { name: 'Teórico 3' })).getAttribute('href')).toBe('/cursada/material/5');
+  expect(screen.getByTestId('piaget').textContent).toBe('espera');
   expect(screen.getByText('1').tagName).toBe('SUP');
   expect(enviados).toEqual([['POST /api/conversaciones', { texto: 'Dame 3 ideas para empezar a publicar' }]]);
 });

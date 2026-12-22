@@ -1,4 +1,4 @@
-# Malu
+# Insight
 
 App web personal para editar videos cortos, organizar la cursada y pedir ideas a un agente de IA.
 
@@ -93,7 +93,7 @@ Deja las respuestas en `data/control.md`.
    powershell -ExecutionPolicy Bypass -File scripts/arranque.ps1
    ```
 
-   Para deshacerlo, el mismo comando con `-Quitar`. El registro queda en `data/malu.log`.
+   Para deshacerlo, el mismo comando con `-Quitar`. El registro queda en `data/insight.log`.
 
 8. Que la PC no se suspenda enchufada. La app evita que se suspenda mientras procesa, pero suspendida no atiende al celular:
 
@@ -106,10 +106,10 @@ La app no tiene login: **no usar `tailscale funnel`** ni exponerla a internet.
 ### Actualizar
 
 ```powershell
-Stop-ScheduledTask -TaskName Malu
+Stop-ScheduledTask -TaskName Insight
 git pull
 powershell -ExecutionPolicy Bypass -File scripts/compilar.ps1
-Start-ScheduledTask -TaskName Malu
+Start-ScheduledTask -TaskName Insight
 ```
 
 Si la compilación dice que el archivo está en uso, la app sigue abierta: cerrar `java.exe` desde el Administrador de tareas.
@@ -119,7 +119,7 @@ Si la compilación dice que el archivo está en uso, la app sigue abierta: cerra
 Reemplaza todo lo que hay en la base. Con la app detenida:
 
 ```powershell
-& "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe" --clean --if-exists --no-owner -h localhost -U appmalu -d appmalu "RUTA\malu-AAAA-MM-DD.dump"
+& "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe" --clean --if-exists --no-owner -h localhost -U appmalu -d appmalu "RUTA\insight-AAAA-MM-DD.dump"
 ```
 
 ### Espacio en disco

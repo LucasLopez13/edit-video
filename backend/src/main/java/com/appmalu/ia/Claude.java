@@ -139,7 +139,7 @@ class Claude implements Ia {
 		}
 
 		@Override
-		public Vuelta seguir(Consumer<String> alEscribir) throws IOException {
+		public Vuelta seguir(Consumer<String> alEscribir, Runnable alEmpezarDeNuevo) throws IOException {
 			controlar(Precio.SONNET, letras, MAXIMO_CHAT);
 			MessageAccumulator acumulado = MessageAccumulator.create();
 			try (StreamResponse<RawMessageStreamEvent> eventos = cliente().messages().createStreaming(pedido.build())) {

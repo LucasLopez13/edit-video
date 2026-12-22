@@ -168,6 +168,11 @@ class ChatController {
 		}
 
 		@Override
+		public void corregir(String texto) {
+			mandar("corregir", Map.of("texto", texto));
+		}
+
+		@Override
 		public void paso(String descripcion) {
 			mandar("paso", Map.of("texto", descripcion));
 		}

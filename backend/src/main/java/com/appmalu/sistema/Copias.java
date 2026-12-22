@@ -29,7 +29,7 @@ class Copias {
 
 	private static final int CUANTAS = 14;
 
-	private static final String NOMBRE = "malu-\\d{4}-\\d{2}-\\d{2}\\.dump";
+	private static final String NOMBRE = "insight-\\d{4}-\\d{2}-\\d{2}\\.dump";
 
 	private final JdbcConnectionDetails base;
 
@@ -60,7 +60,7 @@ class Copias {
 			return;
 		}
 		try {
-			Path copia = Path.of(carpeta, "malu-" + LocalDate.now() + ".dump");
+			Path copia = Path.of(carpeta, "insight-" + LocalDate.now() + ".dump");
 			if (!Files.exists(copia)) {
 				copiar(copia);
 				borrarViejas(copia.getParent());

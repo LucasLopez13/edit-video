@@ -35,6 +35,9 @@ class Agente {
 
 		void texto(String pedazo);
 
+		/** Se cortó y empieza de nuevo: vale solo este texto. */
+		void corregir(String texto);
+
 		void paso(String descripcion);
 
 	}
@@ -111,7 +114,8 @@ class Agente {
 
 		StringBuilder texto = new StringBuilder();
 		for (int consultas = 0;; consultas++) {
-			boolean[] empezo = { texto.isEmpty() };
+			int inicio = texto.length();
+			boolean[] empezo = { inicio == 0 };
 			Vuelta r = charla.seguir((pedazo) -> {
 				if (!empezo[0]) {
 					empezo[0] = true;
@@ -120,6 +124,10 @@ class Agente {
 				}
 				texto.append(pedazo);
 				oyente.texto(pedazo);
+			}, () -> {
+				texto.setLength(inicio);
+				empezo[0] = inicio == 0;
+				oyente.corregir(texto.toString());
 			});
 			switch (r.fin()) {
 				case LISTO -> {

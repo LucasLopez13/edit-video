@@ -61,7 +61,7 @@ class Gemini implements Ia {
 	/** Pasado esto no se empieza otra ronda. */
 	private static final Duration PACIENCIA = Duration.ofSeconds(80);
 
-	/** Si Google pide esperar más que esto, se avisa en vez de esperar. */
+	/** Si un modelo pide esperar más que esto, se sigue sin él. */
 	private static final Duration ESPERA_MAXIMA = Duration.ofSeconds(35);
 
 	/** Un modelo que falló queda último por este rato. */
@@ -123,7 +123,7 @@ class Gemini implements Ia {
 				Map.of("maxOutputTokens", MAXIMO_SALIDA, "thinkingConfig", Map.of("thinkingLevel", "medium"),
 						"responseMimeType", "application/json", "responseJsonSchema", json.readTree(esquema)));
 		StringBuilder texto = new StringBuilder();
-		Llegado r = pedir(uso, DOCUMENTOS, ARRANQUE_DOCUMENTOS, cuerpo, texto::append);
+		Llegado r = pedir(uso, DOCUMENTOS, ARRANQUE_DOCUMENTOS, cuerpo, texto::append, () -> texto.setLength(0));
 		return switch (r.fin()) {
 			case LISTO -> texto.toString();
 			case NEGADA -> throw new ErrorDefinitivo("La IA no quiso leer este material.");
@@ -164,9 +164,9 @@ class Gemini implements Ia {
 		}
 
 		@Override
-		public Vuelta seguir(Consumer<String> alEscribir) throws IOException {
+		public Vuelta seguir(Consumer<String> alEscribir, Runnable alEmpezarDeNuevo) throws IOException {
 			controlar(precio(CHAT.getFirst()), letras, MAXIMO_CHAT);
-			Llegado r = pedir(uso, CHAT, ARRANQUE_CHAT, cuerpo, alEscribir);
+			Llegado r = pedir(uso, CHAT, ARRANQUE_CHAT, cuerpo, alEscribir, alEmpezarDeNuevo);
 			if (r.fin() == Fin.USAR) {
 				// Las partes van tal cual llegaron: sin su firma, Google rechaza la vuelta siguiente.
 				contenidos.add(Map.of("role", "model", "parts", r.partes()));
@@ -198,13 +198,51 @@ class Gemini implements Ia {
 	private record Fallo(int codigo, String error) {
 	}
 
+	/** Google aceptó el pedido, pero avisó que no podía seguir. */
+	private static class Cortada extends IOException {
+
+		private final Fallo fallo;
+
+		Cortada(Fallo fallo) {
+			super("Google cortó la respuesta: " + fallo.codigo());
+			this.fallo = fallo;
+		}
+
+	}
+
 	/** Un modelo que aceptó el pedido, y su respuesta en camino. */
 	private record EnCamino(String modelo, InputStream datos) {
 	}
 
 	private Llegado pedir(String uso, List<String> modelos, Duration arranque, Map<String, Object> cuerpo,
-			Consumer<String> alEscribir) throws IOException {
-		EnCamino r = mandar(modelos, arranque, json.writeValueAsBytes(cuerpo));
+			Consumer<String> alEscribir, Runnable alEmpezarDeNuevo) throws IOException {
+		byte[] pedido = json.writeValueAsBytes(cuerpo);
+		Instant limite = Instant.now().plus(PACIENCIA);
+		boolean[] escribio = { false };
+		for (int intento = 1;; intento++) {
+			EnCamino r = mandar(modelos, arranque, pedido, limite);
+			try {
+				return recibir(uso, r, (pedazo) -> {
+					escribio[0] = true;
+					alEscribir.accept(pedazo);
+				});
+			}
+			catch (Cortada e) {
+				log.warn("{} cortó la respuesta: {}", r.modelo(), e.fallo.error());
+				cansados.put(r.modelo(), Instant.now().plus(DESCANSO));
+				if (!pasajero(e.fallo.codigo()) || intento == RONDAS || Instant.now().isAfter(limite)) {
+					throw traducir(e.fallo.codigo(), e.fallo.error());
+				}
+				if (escribio[0]) {
+					escribio[0] = false;
+					alEmpezarDeNuevo.run();
+				}
+			}
+			dormir(espera);
+		}
+	}
+
+	private Llegado recibir(String uso, EnCamino r, Consumer<String> alEscribir) throws IOException {
 		try (InputStream datos = r.datos()) {
 			// El límite del pedido no cubre una respuesta que se queda por la mitad.
 			var corte = CompletableFuture.runAsync(() -> cerrar(datos),
@@ -240,7 +278,7 @@ class Gemini implements Ia {
 				}
 				JsonNode pedazo = json.readTree(renglon.substring(5));
 				if (pedazo.has("error")) {
-					throw traducir(pedazo.path("error").path("code").asInt(500), pedazo.toString());
+					throw new Cortada(new Fallo(pedazo.path("error").path("code").asInt(500), pedazo.toString()));
 				}
 				bloqueado |= pedazo.path("promptFeedback").has("blockReason");
 				if (pedazo.has("usageMetadata")) {
@@ -285,8 +323,8 @@ class Gemini implements Ia {
 	 * Si un modelo está saturado o sin cuota prueba con el siguiente, siempre antes de que empiece la
 	 * respuesta. Si fallan todos, espera y vuelve a empezar.
 	 */
-	private EnCamino mandar(List<String> modelos, Duration arranque, byte[] cuerpo) throws IOException {
-		Instant limite = Instant.now().plus(PACIENCIA);
+	private EnCamino mandar(List<String> modelos, Duration arranque, byte[] cuerpo, Instant limite)
+			throws IOException {
 		List<String> quedan = new ArrayList<>(modelos);
 		// Los que fallaron hace poco, al final.
 		quedan.sort(Comparator.comparing((m) -> cansados.getOrDefault(m, Instant.MIN).isAfter(Instant.now())));
@@ -301,33 +339,48 @@ class Gemini implements Ia {
 						return bien;
 					}
 					Fallo este = (Fallo) r;
-					if (este.codigo() != 404 && este.codigo() != 408 && este.codigo() != 429 && este.codigo() < 500) {
+					if (este.codigo() != 404 && !pasajero(este.codigo())) {
 						throw traducir(este.codigo(), este.error());
 					}
 					cansados.put(modelo, Instant.now().plus(DESCANSO));
 					if (fallo == null || este.codigo() == 503) {
 						fallo = este;
 					}
+					Matcher m = DEMORA.matcher(este.error());
+					Duration pide = m.find() ? Duration.ofSeconds(Long.parseLong(m.group(1)) + 1) : Duration.ZERO;
 					// El que se cuelga no se prueba otra vez: se llevaría todo el tiempo de espera.
-					if (este.codigo() == 404 || delDia(este.error()) || este.error().equals(COLGADO)) {
+					if (este.codigo() == 404 || delDia(este.error()) || este.error().equals(COLGADO)
+							|| pide.compareTo(ESPERA_MAXIMA) > 0) {
 						quedan.remove(modelo);
 					}
-					Matcher m = DEMORA.matcher(este.error());
-					if (m.find()) {
-						cuanto = Duration.ofSeconds(Long.parseLong(m.group(1)) + 1);
+					else if (pide.compareTo(cuanto) > 0) {
+						cuanto = pide;
 					}
 				}
-				if (quedan.isEmpty() || ronda == RONDAS || cuanto.compareTo(ESPERA_MAXIMA) > 0
+				if (quedan.isEmpty() || ronda == RONDAS
 						|| Instant.now().plus(cuanto).isAfter(limite)) {
 					throw traducir(fallo.codigo(), fallo.error());
 				}
-				Thread.sleep(cuanto);
+				dormir(cuanto);
 			}
 		}
 		catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			throw new IOException("Se interrumpió el pedido a la IA", e);
+			throw interrumpido(e);
 		}
+	}
+
+	private static void dormir(Duration cuanto) throws IOException {
+		try {
+			Thread.sleep(cuanto);
+		}
+		catch (InterruptedException e) {
+			throw interrumpido(e);
+		}
+	}
+
+	private static IOException interrumpido(InterruptedException e) {
+		Thread.currentThread().interrupt();
+		return new IOException("Se interrumpió el pedido a la IA", e);
 	}
 
 	/** Devuelve EnCamino o Fallo. */
@@ -360,6 +413,11 @@ class Gemini implements Ia {
 		log.warn("{} respondió {}: {}", modelo, fallo.codigo(),
 				fallo.error().length() > 1000 ? fallo.error().substring(0, 1000) : fallo.error());
 		return fallo;
+	}
+
+	/** Puede andar con otro modelo, o más tarde. */
+	private static boolean pasajero(int codigo) {
+		return codigo == 408 || codigo == 429 || codigo >= 500;
 	}
 
 	private static boolean delDia(String error) {

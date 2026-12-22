@@ -52,6 +52,8 @@ export function PantallaVideos() {
   const enCurso = 'videoId' in subida ? subida.videoId : undefined;
   const videos = carga.fase === 'lista' ? carga.videos.filter((v) => v.id !== enCurso) : [];
 
+  const vacia = videos.length === 0;
+
   return (
     <Pantalla titulo="Mis videos">
       {carga.fase === 'cargando' && <p role="status" className="text-lg text-tinta-suave">Cargando tus videos…</p>}
@@ -71,27 +73,23 @@ export function PantallaVideos() {
       {/* Al borrar uno se vuelve a mirar cuánto espacio hay. */}
       {carga.fase === 'lista' && <AvisoSistema key={carga.videos.length} />}
 
-      {carga.fase === 'lista' && videos.length === 0 && (
-        <div className="flex flex-col gap-7 md:flex-row md:items-end md:gap-10 lg:gap-16">
-          <MuestraSubtitulos />
+      {carga.fase === 'lista' && (
+        <div className={`flex flex-col gap-7 md:flex-row md:gap-10 ${vacia ? 'md:items-end lg:gap-16' : 'md:items-start lg:gap-14'}`}>
+          <MuestraSubtitulos compacta={!vacia} />
           <div className="flex min-w-0 flex-1 flex-col gap-6">
-            {(subida.fase === 'ninguna' || subida.fase === 'error') && (
+            {vacia && (subida.fase === 'ninguna' || subida.fase === 'error') && (
               <Vacio titulo="Todavía no hay videos">Subí el primero y acá vas a ver cómo avanza.</Vacio>
             )}
             <PanelSubida />
+            {!vacia && (
+              <ul className="divide-y divide-borde border-t border-borde lg:max-w-3xl">
+                {videos.map((v) => (
+                  <Fila key={v.id} video={v} alCambiar={() => cargar()} />
+                ))}
+              </ul>
+            )}
           </div>
         </div>
-      )}
-
-      {carga.fase === 'lista' && videos.length > 0 && (
-        <>
-          <PanelSubida />
-          <ul className="mt-8 divide-y divide-borde border-t border-borde lg:max-w-3xl">
-            {videos.map((v) => (
-              <Fila key={v.id} video={v} alCambiar={() => cargar()} />
-            ))}
-          </ul>
-        </>
       )}
 
       {carga.fase === 'lista' && (

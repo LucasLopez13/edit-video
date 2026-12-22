@@ -40,7 +40,7 @@ export function App() {
         aria-label="Secciones"
         className="sticky bottom-0 z-10 grid grid-cols-3 border-t-2 border-borde bg-hoja pb-[env(safe-area-inset-bottom)] lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:gap-1 lg:border-t-0 lg:border-r-2 lg:px-4 lg:pt-12"
       >
-        <p className="mb-8 hidden px-4 font-titulo text-4xl leading-none font-extrabold text-acento lg:block">Malu</p>
+        <p className="mb-8 hidden px-4 font-titulo text-4xl leading-none font-extrabold text-acento lg:block">Insight</p>
         {SECCIONES.map(({ ruta, nombre, Icono }) => (
           <NavLink
             key={ruta}

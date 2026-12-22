@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App';
 
 vi.mock('../freud/EscenaFreud', () => ({ default: () => null }));
+vi.mock('../freud/EscenaPiaget', () => ({ default: () => null }));
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 
 const abrir = (ruta: string) =>

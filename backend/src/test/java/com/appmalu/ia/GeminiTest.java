@@ -32,6 +32,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -52,6 +53,9 @@ class GeminiTest {
 
 	private static final String ESQUEMA = """
 			{"type":"object","properties":{"resumen":{"type":"string"}},"required":["resumen"],"additionalProperties":false}""";
+
+	/** Google acepta el pedido y después avisa que no puede seguir. */
+	private static final String CORTE = "{\"error\":{\"code\":503,\"message\":\"no\",\"status\":\"UNAVAILABLE\"}}";
 
 	private static final Queue<Respuesta> respuestas = new ConcurrentLinkedQueue<>();
 
@@ -92,6 +96,8 @@ class GeminiTest {
 	void preparar() {
 		respuestas.clear();
 		pedidos.clear();
+		// Que no recuerde qué modelos fallaron en otro test.
+		((Map<?, ?>) ReflectionTestUtils.getField(ia, "cansados")).clear();
 	}
 
 	@AfterEach
@@ -199,6 +205,45 @@ class GeminiTest {
 		respuestas.add(bien(pedazo("STOP", parte("text", "{}"))));
 		assertThat(nuevo().pedirJson("resumen", "Resumí", "Texto", ESQUEMA)).isEqualTo("{}");
 		assertThat(modelos()).containsExactly("gemini-3.5-flash-lite", "gemini-helium", "gemini-3.5-flash-lite");
+	}
+
+	@Test
+	void siSeCortaAntesDeEscribirSigueConOtro() throws Exception {
+		respuestas.add(bien(pedazo("", parte("text", "Pienso", "thought", true)), CORTE));
+		respuestas.add(bien(pedazo("STOP", parte("text", "{}"))));
+		assertThat(nuevo().pedirJson("resumen", "Resumí", "Texto", ESQUEMA)).isEqualTo("{}");
+		assertThat(modelos()).containsExactly("gemini-3.5-flash-lite", "gemini-helium");
+	}
+
+	@Test
+	void siSeCortaAMitadDelTextoEmpiezaDeNuevo() throws Exception {
+		respuestas.add(bien(pedazo("", parte("text", "El Edi")), CORTE));
+		respuestas.add(bien(pedazo("STOP", parte("text", "El Edipo es…"))));
+		var r = mvc
+			.perform(post("/api/conversaciones").contentType(MediaType.APPLICATION_JSON).content("{\"texto\":\"Hola\"}"))
+			.andReturn();
+		r.getAsyncResult(20_000);
+		assertThat(mvc.perform(asyncDispatch(r)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8))
+			.containsSubsequence("El Edi", "event:corregir", "\"texto\":\"\"", "El Edipo es…",
+					"\"contenido\":\"El Edipo es…\"");
+	}
+
+	@Test
+	void siSiempreSeCortaTerminaAvisando() {
+		Respuesta cortada = bien(CORTE);
+		falla(4, "saturado", cortada, cortada, cortada, cortada);
+	}
+
+	@Test
+	void unModeloSinCuotaDelDiaNoFrenaALosDemas() throws Exception {
+		respuestas.add(mal(503, "UNAVAILABLE", ""));
+		respuestas.add(mal(429, "RESOURCE_EXHAUSTED",
+				",\"details\":[{\"quotaId\":\"RequestsPerDay\"},{\"retryDelay\":\"51988s\"}]"));
+		respuestas.add(mal(503, "UNAVAILABLE", ""));
+		respuestas.add(bien(pedazo("STOP", parte("text", "{}"))));
+		assertThat(nuevo().pedirJson("resumen", "Resumí", "Texto", ESQUEMA)).isEqualTo("{}");
+		assertThat(modelos()).containsExactly("gemini-3.5-flash-lite", "gemini-helium", "gemini-3.5-flash-lite",
+				"gemini-3.5-flash-lite");
 	}
 
 	@Test

@@ -16,17 +16,17 @@ import {
 } from 'three';
 
 /**
- * Busto de Freud modelado por código. La cabeza es una esfera deformada; el pelo y la
- * barba son la misma forma, más gruesa donde hay pelo y hundida dentro de la cabeza donde no.
+ * Bustos modelados por código. La cabeza es una esfera deformada; el pelo y la barba son la
+ * misma forma, más gruesa donde hay pelo y hundida dentro de la cabeza donde no.
  */
 
-const suave = (a: number, b: number, x: number) => {
+export const suave = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
 /** Punto de la superficie de la cabeza en la dirección unitaria d. */
-function cabeza(d: Vector3): Vector3 {
+export function cabeza(d: Vector3): Vector3 {
   const abajo = suave(0.1, -1, d.y);
   const frente = suave(0.1, 0.9, d.y);
   return new Vector3(
@@ -36,7 +36,7 @@ function cabeza(d: Vector3): Vector3 {
   );
 }
 
-function deformar(geo: BufferGeometry, f: (d: Vector3) => Vector3) {
+export function deformar(geo: BufferGeometry, f: (d: Vector3) => Vector3) {
   const pos = geo.getAttribute('position');
   const d = new Vector3();
   for (let i = 0; i < pos.count; i++) {
@@ -49,7 +49,7 @@ function deformar(geo: BufferGeometry, f: (d: Vector3) => Vector3) {
 }
 
 /** Mechones: surcos que siguen la caída del pelo. */
-const mechones = (d: Vector3, cantidad: number) => {
+export const mechones = (d: Vector3, cantidad: number) => {
   const a = Math.atan2(d.x, d.z);
   return Math.sin(a * cantidad + d.y * 5) * 0.6 + Math.sin(a * cantidad * 2.3 - d.y * 8) * 0.4;
 };
@@ -79,7 +79,7 @@ function geometriaBarba() {
 }
 
 /** Tubo que se afina hacia las puntas: bigote y cejas. */
-function mechon(puntos: [number, number, number][], radio: number, puntaInicio: number, puntaFin: number) {
+export function mechon(puntos: [number, number, number][], radio: number, puntaInicio: number, puntaFin: number) {
   const curva = new CatmullRomCurve3(puntos.map((p) => new Vector3(...p)));
   const tramos = 28;
   const lados = 14;
@@ -112,7 +112,7 @@ function solapa(lado: 1 | -1) {
   return new ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2 });
 }
 
-export interface Freud {
+export interface Personaje {
   raiz: Group;
   /** abierta: 0 a 1. */
   boca(abierta: number): void;
@@ -123,24 +123,52 @@ export interface Freud {
   liberar(): void;
 }
 
-export function crearFreud(): Freud {
+type Pieza = (geo: BufferGeometry, m: MeshStandardMaterial, padre: Group, x?: number, y?: number, z?: number) => Mesh;
+
+interface Rasgos {
+  colores: { pelo: string; barba: string; ceja: string; saco: string; solapa: string; corbata: string };
+  /** apertura: cuánto se abre al hablar. */
+  boca: { y: number; z: number; ancho: number; apertura: number };
+  /** Lo que lo hace reconocible. Lo que va en la mandíbula baja al hablar. */
+  propio(partes: { testa: Group; mandibula: Group; pieza: Pieza; M: Record<'piel' | 'nariz' | 'pelo' | 'barba' | 'ceja' | 'tinta', MeshStandardMaterial> }): void;
+}
+
+export const crearFreud = () =>
+  crearPersonaje({
+    colores: { pelo: '#c3c8dc', barba: '#dfe2f0', ceja: '#a9afc8', saco: '#372c74', solapa: '#463a90', corbata: '#a97bf0' },
+    // Queda entre el bigote y la barba.
+    boca: { y: -0.475, z: 0.86, ancho: 0.17, apertura: 0.085 },
+    propio({ testa, mandibula, pieza, M }) {
+      pieza(geometriaPelo(), M.pelo, testa);
+      pieza(geometriaBarba(), M.barba, mandibula);
+      for (const l of [1, -1] as const) {
+        pieza(mechon([[0.1 * l, 0.3, 0.98], [0.28 * l, 0.375, 0.95], [0.48 * l, 0.3, 0.83]], 0.052, 0.55, 0.35), M.ceja, testa);
+        pieza(
+          mechon([[0.0, -0.31, 1.0], [0.17 * l, -0.35, 1.0], [0.36 * l, -0.45, 0.88], [0.49 * l, -0.6, 0.7]], 0.115, 0.85, 0.2),
+          M.barba, testa,
+        );
+      }
+    },
+  });
+
+export function crearPersonaje({ colores, boca: b, propio }: Rasgos): Personaje {
   const mat = (color: string, roughness = 0.75) => new MeshStandardMaterial({ color: new Color(color), roughness });
   const M = {
     piel: mat('#eeb994', 0.62),
     nariz: mat('#e8a883', 0.6),
-    pelo: mat('#c3c8dc', 0.9),
-    barba: mat('#dfe2f0', 0.9),
-    ceja: mat('#a9afc8', 0.9),
+    pelo: mat(colores.pelo, 0.9),
+    barba: mat(colores.barba, 0.9),
+    ceja: mat(colores.ceja, 0.9),
     tinta: mat('#221850', 0.35),
     ojo: mat('#1a1d33', 0.15),
     brillo: new MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.9 }),
     boca: mat('#7c2638', 0.7),
-    saco: mat('#372c74', 0.9),
-    solapa: mat('#463a90', 0.85),
+    saco: mat(colores.saco, 0.9),
+    solapa: mat(colores.solapa, 0.85),
     camisa: mat('#ffffff', 0.8),
-    corbata: mat('#a97bf0', 0.6),
+    corbata: mat(colores.corbata, 0.6),
   };
-  const pieza = (geo: BufferGeometry, m: MeshStandardMaterial, padre: Group, x = 0, y = 0, z = 0) => {
+  const pieza: Pieza = (geo, m, padre, x = 0, y = 0, z = 0) => {
     const o = new Mesh(geo, m);
     o.position.set(x, y, z);
     padre.add(o);
@@ -152,14 +180,12 @@ export function crearFreud(): Freud {
   raiz.add(testa);
 
   pieza(deformar(new SphereGeometry(1, 96, 72), cabeza), M.piel, testa);
-  pieza(geometriaPelo(), M.pelo, testa);
   const mandibula = new Group();
   testa.add(mandibula);
-  pieza(geometriaBarba(), M.barba, mandibula);
+  propio({ testa, mandibula, pieza, M });
 
-  // Boca: queda entre el bigote y la barba.
-  const boca = pieza(new SphereGeometry(1, 32, 20), M.boca, testa, 0, -0.475, 0.86);
-  boca.scale.set(0.17, 0.02, 0.1);
+  const boca = pieza(new SphereGeometry(1, 32, 20), M.boca, testa, 0, b.y, b.z);
+  boca.scale.set(b.ancho, 0.02, 0.1);
 
   // Nariz
   const puente = pieza(new CapsuleGeometry(0.075, 0.3, 8, 20), M.piel, testa, 0, 0.0, 0.94);
@@ -194,12 +220,6 @@ export function crearFreud(): Freud {
     const oreja = pieza(new SphereGeometry(0.17, 28, 20), M.piel, testa, 0.84 * l, -0.02, 0.08);
     oreja.scale.set(0.42, 1.12, 0.72);
     oreja.rotation.y = -0.35 * l;
-
-    pieza(mechon([[0.1 * l, 0.3, 0.98], [0.28 * l, 0.375, 0.95], [0.48 * l, 0.3, 0.83]], 0.052, 0.55, 0.35), M.ceja, testa);
-    pieza(
-      mechon([[0.0, -0.31, 1.0], [0.17 * l, -0.35, 1.0], [0.36 * l, -0.45, 0.88], [0.49 * l, -0.6, 0.7]], 0.115, 0.85, 0.2),
-      M.barba, testa,
-    );
   }
   // Puente de los anteojos
   pieza(
@@ -253,9 +273,9 @@ export function crearFreud(): Freud {
   return {
     raiz,
     boca(abierta) {
-      boca.scale.y = 0.02 + 0.085 * abierta;
-      boca.position.y = -0.475 - 0.04 * abierta;
-      mandibula.position.y = -0.09 * abierta;
+      boca.scale.y = 0.02 + b.apertura * abierta;
+      boca.position.y = b.y - 0.04 * abierta;
+      mandibula.position.y = -1.06 * b.apertura * abierta;
     },
     ojos(cerrados) {
       for (const p of parpados) {

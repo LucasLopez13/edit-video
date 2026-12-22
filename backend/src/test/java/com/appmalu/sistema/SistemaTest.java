@@ -81,17 +81,17 @@ class SistemaTest {
 				+ postgres.getDatabaseName() + "\r\n");
 		Files.createDirectories(CARPETA);
 		for (int dia = 1; dia <= 15; dia++) {
-			Files.writeString(CARPETA.resolve("malu-2020-01-%02d.dump".formatted(dia)), "vieja");
+			Files.writeString(CARPETA.resolve("insight-2020-01-%02d.dump".formatted(dia)), "vieja");
 		}
 		Files.writeString(CARPETA.resolve("otra cosa.txt"), "de ella");
 
 		copias.copiarSiHaceFalta();
 
 		assertThat(copias.fallo()).isFalse();
-		Path hoy = CARPETA.resolve("malu-" + LocalDate.now() + ".dump");
+		Path hoy = CARPETA.resolve("insight-" + LocalDate.now() + ".dump");
 		// Quedan 14 copias, contando la nueva, y lo que no es una copia.
-		assertThat(archivos()).hasSize(15).contains(hoy.getFileName().toString(), "malu-2020-01-03.dump", "otra cosa.txt")
-			.doesNotContain("malu-2020-01-02.dump");
+		assertThat(archivos()).hasSize(15).contains(hoy.getFileName().toString(), "insight-2020-01-03.dump", "otra cosa.txt")
+			.doesNotContain("insight-2020-01-02.dump");
 		assertThat(Files.readString(ARGUMENTOS)).contains("--dbname=postgresql://", "--username=")
 			.doesNotContain("--password", "loggerLevel");
 

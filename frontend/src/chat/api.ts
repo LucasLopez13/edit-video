@@ -32,6 +32,8 @@ export interface Oyente {
   inicio: (conversacion: number) => void;
   paso: (texto: string) => void;
   texto: (pedazo: string) => void;
+  /** Se cortó y empieza de nuevo: vale solo este texto. */
+  corregir: (texto: string) => void;
   fin: (mensaje: Mensaje) => void;
 }
 
@@ -61,6 +63,7 @@ export async function preguntar(conversacion: number | null, texto: string | nul
     if (evento === 'inicio') oyente.inicio(datos.conversacionId);
     else if (evento === 'paso') oyente.paso(datos.texto);
     else if (evento === 'texto') oyente.texto(datos.texto);
+    else if (evento === 'corregir') oyente.corregir(datos.texto);
     else if (evento === 'fin') {
       termino = true;
       oyente.fin(datos);
