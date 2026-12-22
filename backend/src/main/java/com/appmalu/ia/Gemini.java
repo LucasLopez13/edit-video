@@ -6,15 +6,20 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -34,21 +39,40 @@ class Gemini implements Ia {
 
 	private static final Logger log = LoggerFactory.getLogger(Gemini.class);
 
-	/** El del chat y los guiones: usa bien las herramientas. */
-	private static final String CHAT = "gemini-3.8-flash";
+	private static final String LITE = "gemini-3.5-flash-lite";
+
+	/**
+	 * Para el chat y los guiones, por orden de preferencia. El plan gratis se satura seguido, pero no todos
+	 * los modelos a la vez, y uno puede seguir lo que empezó otro.
+	 */
+	private static final List<String> CHAT = List.of("gemini-helium", LITE, "gemini-3.8-flash");
 
 	/** Para leer documentos y resumir. */
-	private static final String MODELO = "gemini-3.5-flash-lite";
+	private static final List<String> DOCUMENTOS = List.of(LITE, "gemini-helium");
 
 	/** Los dos incluyen lo que el modelo piensa antes de responder. */
 	private static final int MAXIMO_CHAT = 10_000;
 
 	private static final int MAXIMO_SALIDA = 16_000;
 
-	private static final int INTENTOS = 3;
+	/** Cuántas veces se prueban todos los modelos. */
+	private static final int RONDAS = 4;
+
+	/** Pasado esto no se empieza otra ronda. */
+	private static final Duration PACIENCIA = Duration.ofSeconds(80);
 
 	/** Si Google pide esperar más que esto, se avisa en vez de esperar. */
-	private static final Duration ESPERA_MAXIMA = Duration.ofSeconds(40);
+	private static final Duration ESPERA_MAXIMA = Duration.ofSeconds(35);
+
+	/** Un modelo que falló queda último por este rato. */
+	private static final Duration DESCANSO = Duration.ofMinutes(5);
+
+	/** Para que empiece a responder. Saturado, a veces no contesta nada. */
+	private static final Duration ARRANQUE_CHAT = Duration.ofSeconds(25);
+
+	private static final Duration ARRANQUE_DOCUMENTOS = Duration.ofMinutes(2);
+
+	private static final String COLGADO = "no empezó a responder a tiempo";
 
 	private static final Duration LIMITE = Duration.ofMinutes(5);
 
@@ -65,6 +89,9 @@ class Gemini implements Ia {
 	private final boolean pago;
 
 	private final Duration espera;
+
+	/** Hasta cuándo descansa cada modelo que falló. */
+	private final Map<String, Instant> cansados = new ConcurrentHashMap<>();
 
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
 
@@ -89,14 +116,14 @@ class Gemini implements Ia {
 
 	@Override
 	public String pedirJson(String uso, String sistema, String pedido, String esquema) throws IOException {
-		Precio precio = pago ? Precio.GEMINI_LITE : Precio.GRATIS;
-		controlar(precio, sistema.length() + pedido.length() + esquema.length(), MAXIMO_SALIDA);
+		// Por lo alto: puede terminar respondiendo el más caro.
+		controlar(precio(DOCUMENTOS.getLast()), sistema.length() + pedido.length() + esquema.length(), MAXIMO_SALIDA);
 		Map<String, Object> cuerpo = Map.of("systemInstruction", texto(null, sistema), "contents",
 				List.of(texto("user", pedido)), "generationConfig",
 				Map.of("maxOutputTokens", MAXIMO_SALIDA, "thinkingConfig", Map.of("thinkingLevel", "medium"),
 						"responseMimeType", "application/json", "responseJsonSchema", json.readTree(esquema)));
 		StringBuilder texto = new StringBuilder();
-		Llegado r = pedir(uso, MODELO, precio, cuerpo, texto::append);
+		Llegado r = pedir(uso, DOCUMENTOS, ARRANQUE_DOCUMENTOS, cuerpo, texto::append);
 		return switch (r.fin()) {
 			case LISTO -> texto.toString();
 			case NEGADA -> throw new ErrorDefinitivo("La IA no quiso leer este material.");
@@ -138,9 +165,8 @@ class Gemini implements Ia {
 
 		@Override
 		public Vuelta seguir(Consumer<String> alEscribir) throws IOException {
-			Precio precio = pago ? Precio.GEMINI_FLASH : Precio.GRATIS;
-			controlar(precio, letras, MAXIMO_CHAT);
-			Llegado r = pedir(uso, CHAT, precio, cuerpo, alEscribir);
+			controlar(precio(CHAT.getFirst()), letras, MAXIMO_CHAT);
+			Llegado r = pedir(uso, CHAT, ARRANQUE_CHAT, cuerpo, alEscribir);
 			if (r.fin() == Fin.USAR) {
 				// Las partes van tal cual llegaron: sin su firma, Google rechaza la vuelta siguiente.
 				contenidos.add(Map.of("role", "model", "parts", r.partes()));
@@ -169,26 +195,34 @@ class Gemini implements Ia {
 	private record Llegado(Fin fin, List<JsonNode> partes, List<Uso> usos) {
 	}
 
-	private Llegado pedir(String uso, String modelo, Precio precio, Map<String, Object> cuerpo,
+	private record Fallo(int codigo, String error) {
+	}
+
+	/** Un modelo que aceptó el pedido, y su respuesta en camino. */
+	private record EnCamino(String modelo, InputStream datos) {
+	}
+
+	private Llegado pedir(String uso, List<String> modelos, Duration arranque, Map<String, Object> cuerpo,
 			Consumer<String> alEscribir) throws IOException {
-		HttpRequest pedido = HttpRequest
-			.newBuilder(URI.create(url + "/v1beta/models/" + modelo + ":streamGenerateContent?alt=sse"))
-			.timeout(LIMITE)
-			.header("Content-Type", "application/json")
-			.header("x-goog-api-key", clave)
-			.POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(cuerpo)))
-			.build();
-		try (InputStream datos = mandar(pedido)) {
+		EnCamino r = mandar(modelos, arranque, json.writeValueAsBytes(cuerpo));
+		try (InputStream datos = r.datos()) {
 			// El límite del pedido no cubre una respuesta que se queda por la mitad.
 			var corte = CompletableFuture.runAsync(() -> cerrar(datos),
 					CompletableFuture.delayedExecutor(LIMITE.toSeconds(), TimeUnit.SECONDS));
 			try {
-				return leer(uso, modelo, precio, datos, alEscribir);
+				return leer(uso, r.modelo(), precio(r.modelo()), datos, alEscribir);
 			}
 			finally {
 				corte.cancel(false);
 			}
 		}
+	}
+
+	private Precio precio(String modelo) {
+		if (!pago) {
+			return Precio.GRATIS;
+		}
+		return modelo.equals(LITE) ? Precio.GEMINI_LITE : Precio.GEMINI_FLASH;
 	}
 
 	private Llegado leer(String uso, String modelo, Precio precio, InputStream datos, Consumer<String> alEscribir)
@@ -247,38 +281,85 @@ class Gemini implements Ia {
 		};
 	}
 
-	/** Reintenta lo pasajero, siempre antes de que empiece la respuesta. */
-	private InputStream mandar(HttpRequest pedido) throws IOException {
-		for (int intento = 1;; intento++) {
-			try {
-				HttpResponse<InputStream> r = http.send(pedido, HttpResponse.BodyHandlers.ofInputStream());
-				if (r.statusCode() == 200) {
-					return r.body();
+	/**
+	 * Si un modelo está saturado o sin cuota prueba con el siguiente, siempre antes de que empiece la
+	 * respuesta. Si fallan todos, espera y vuelve a empezar.
+	 */
+	private EnCamino mandar(List<String> modelos, Duration arranque, byte[] cuerpo) throws IOException {
+		Instant limite = Instant.now().plus(PACIENCIA);
+		List<String> quedan = new ArrayList<>(modelos);
+		// Los que fallaron hace poco, al final.
+		quedan.sort(Comparator.comparing((m) -> cansados.getOrDefault(m, Instant.MIN).isAfter(Instant.now())));
+		try {
+			for (int ronda = 1;; ronda++) {
+				Duration cuanto = espera.multipliedBy(1L << (2 * (ronda - 1)));
+				Fallo fallo = null;
+				for (String modelo : List.copyOf(quedan)) {
+					Object r = probar(modelo, arranque, cuerpo);
+					if (r instanceof EnCamino bien) {
+						cansados.remove(modelo);
+						return bien;
+					}
+					Fallo este = (Fallo) r;
+					if (este.codigo() != 404 && este.codigo() != 408 && este.codigo() != 429 && este.codigo() < 500) {
+						throw traducir(este.codigo(), este.error());
+					}
+					cansados.put(modelo, Instant.now().plus(DESCANSO));
+					if (fallo == null || este.codigo() == 503) {
+						fallo = este;
+					}
+					// El que se cuelga no se prueba otra vez: se llevaría todo el tiempo de espera.
+					if (este.codigo() == 404 || delDia(este.error()) || este.error().equals(COLGADO)) {
+						quedan.remove(modelo);
+					}
+					Matcher m = DEMORA.matcher(este.error());
+					if (m.find()) {
+						cuanto = Duration.ofSeconds(Long.parseLong(m.group(1)) + 1);
+					}
 				}
-				String error;
-				try (InputStream cuerpo = r.body()) {
-					error = new String(cuerpo.readAllBytes(), StandardCharsets.UTF_8);
+				if (quedan.isEmpty() || ronda == RONDAS || cuanto.compareTo(ESPERA_MAXIMA) > 0
+						|| Instant.now().plus(cuanto).isAfter(limite)) {
+					throw traducir(fallo.codigo(), fallo.error());
 				}
-				Duration cuanto = demora(error, intento);
-				boolean pasajero = r.statusCode() == 408 || r.statusCode() >= 500
-						|| (r.statusCode() == 429 && !delDia(error));
-				if (!pasajero || intento == INTENTOS || cuanto.compareTo(ESPERA_MAXIMA) > 0) {
-					throw traducir(r.statusCode(), error);
-				}
-				log.info("Google respondió {}: se reintenta en {} ms", r.statusCode(), cuanto.toMillis());
 				Thread.sleep(cuanto);
 			}
-			catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-				throw new IOException("Se interrumpió el pedido a la IA", e);
-			}
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IOException("Se interrumpió el pedido a la IA", e);
 		}
 	}
 
-	/** Lo que pide Google o, si no lo dice, cada vez más. */
-	private Duration demora(String error, int intento) {
-		Matcher m = DEMORA.matcher(error);
-		return m.find() ? Duration.ofSeconds(Long.parseLong(m.group(1)) + 1) : espera.multipliedBy(1L << (2 * (intento - 1)));
+	/** Devuelve EnCamino o Fallo. */
+	private Record probar(String modelo, Duration arranque, byte[] cuerpo) throws IOException, InterruptedException {
+		HttpRequest pedido = HttpRequest
+			.newBuilder(URI.create(url + "/v1beta/models/" + modelo + ":streamGenerateContent?alt=sse"))
+			.timeout(arranque)
+			.header("Content-Type", "application/json")
+			.header("x-goog-api-key", clave)
+			.POST(HttpRequest.BodyPublishers.ofByteArray(cuerpo))
+			.build();
+		Fallo fallo;
+		try {
+			HttpResponse<InputStream> r = http.send(pedido, HttpResponse.BodyHandlers.ofInputStream());
+			if (r.statusCode() == 200) {
+				return new EnCamino(modelo, r.body());
+			}
+			try (InputStream datos = r.body()) {
+				fallo = new Fallo(r.statusCode(), new String(datos.readAllBytes(), StandardCharsets.UTF_8));
+			}
+		}
+		catch (HttpConnectTimeoutException e) {
+			// No hay internet: con otro modelo sería igual.
+			throw e;
+		}
+		catch (HttpTimeoutException e) {
+			fallo = new Fallo(503, COLGADO);
+		}
+		// Sin el pedido: el registro no tiene que guardar lo que ella escribe.
+		log.warn("{} respondió {}: {}", modelo, fallo.codigo(),
+				fallo.error().length() > 1000 ? fallo.error().substring(0, 1000) : fallo.error());
+		return fallo;
 	}
 
 	private static boolean delDia(String error) {
@@ -286,8 +367,6 @@ class Gemini implements Ia {
 	}
 
 	private static IOException traducir(int codigo, String error) {
-		// Sin el pedido: el registro no tiene que guardar lo que ella escribe.
-		log.warn("Google respondió {}: {}", codigo, error.length() > 1000 ? error.substring(0, 1000) : error);
 		if (codigo == 401 || codigo == 403 || error.contains("API_KEY_INVALID")) {
 			throw new ErrorDefinitivo("Google rechazó la clave de Gemini. Revisala en el archivo .env.");
 		}

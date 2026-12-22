@@ -121,7 +121,7 @@ class GeminiTest {
 			.doesNotContain("Pienso");
 
 		Pedido primero = pedidos.getFirst();
-		assertThat(primero.ruta()).isEqualTo("/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse");
+		assertThat(primero.ruta()).isEqualTo("/v1beta/models/gemini-helium:streamGenerateContent?alt=sse");
 		assertThat(primero.clave()).isEqualTo("clave-de-prueba");
 		assertThat(primero.cuerpo().path("systemInstruction").toString()).contains("Todavía no cargó ninguna materia.");
 		JsonNode funciones = primero.cuerpo().path("tools").get(0).path("functionDeclarations");
@@ -180,21 +180,37 @@ class GeminiTest {
 	}
 
 	@Test
-	void reintentaLoPasajero() throws Exception {
+	void siUnModeloEstaSaturadoSigueConOtro() throws Exception {
+		Gemini gemini = nuevo();
+		respuestas.add(mal(503, "UNAVAILABLE", ""));
+		respuestas.add(bien(pedazo("STOP", parte("text", "{}"))));
+		respuestas.add(bien(pedazo("STOP", parte("text", "{}"))));
+		assertThat(gemini.pedirJson("resumen", "Resumí", "Texto", ESQUEMA)).isEqualTo("{}");
+		// Y por un rato arranca por el que anduvo.
+		gemini.pedirJson("resumen", "Resumí", "Texto", ESQUEMA);
+		assertThat(modelos()).containsExactly("gemini-3.5-flash-lite", "gemini-helium", "gemini-helium");
+		assertThat(jdbc.sql("select distinct modelo from gasto_ia").query(String.class).single()).isEqualTo("gemini-helium");
+	}
+
+	@Test
+	void siEstanTodosSaturadosEsperaYVuelveAProbar() throws Exception {
 		respuestas.add(mal(503, "UNAVAILABLE", ""));
 		respuestas.add(mal(429, "RESOURCE_EXHAUSTED", ",\"details\":[{\"quotaId\":\"RequestsPerMinute\"}]"));
 		respuestas.add(bien(pedazo("STOP", parte("text", "{}"))));
-		assertThat(ia.pedirJson("resumen", "Resumí", "Texto", ESQUEMA)).isEqualTo("{}");
-		assertThat(pedidos).hasSize(3);
+		assertThat(nuevo().pedirJson("resumen", "Resumí", "Texto", ESQUEMA)).isEqualTo("{}");
+		assertThat(modelos()).containsExactly("gemini-3.5-flash-lite", "gemini-helium", "gemini-3.5-flash-lite");
 	}
 
 	@Test
 	void explicaLoQueNoTieneArreglo() {
-		falla(1, "límite de uso de Gemini por hoy", mal(429, "RESOURCE_EXHAUSTED", ",\"details\":[{\"quotaId\":\"RequestsPerDay\"}]"));
-		falla(1, "Esperá unos minutos", mal(429, "RESOURCE_EXHAUSTED", ",\"details\":[{\"retryDelay\":\"55.2s\"}]"));
+		Respuesta porDia = mal(429, "RESOURCE_EXHAUSTED", ",\"details\":[{\"quotaId\":\"RequestsPerDay\"}]");
+		Respuesta esperar = mal(429, "RESOURCE_EXHAUSTED", ",\"details\":[{\"retryDelay\":\"65.2s\"}]");
+		Respuesta saturado = mal(503, "UNAVAILABLE", "");
+		falla(2, "límite de uso de Gemini por hoy", porDia, porDia);
+		falla(2, "Esperá unos minutos", esperar, esperar);
 		falla(1, "rechazó la clave", mal(400, "INVALID_ARGUMENT", ",\"details\":[{\"reason\":\"API_KEY_INVALID\"}]"));
 		falla(1, "rechazó la clave", mal(403, "PERMISSION_DENIED", ""));
-		falla(3, "saturado", mal(503, "UNAVAILABLE", ""), mal(503, "UNAVAILABLE", ""), mal(503, "UNAVAILABLE", ""));
+		falla(8, "saturado", saturado, saturado, saturado, saturado, saturado, saturado, saturado, saturado);
 		falla(1, "no quiso leer", bien("{\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}"));
 		falla(1, "no quiso leer", bien(pedazo("SAFETY")));
 		falla(1, "demasiado largo", bien(pedazo("MAX_TOKENS", parte("text", "{"))));
@@ -215,10 +231,20 @@ class GeminiTest {
 		assertThat(pedidos).isEmpty();
 	}
 
+	/** Sin lo que recuerda de otros tests. */
+	private Gemini nuevo() {
+		return new Gemini(presupuesto, JSON, url, "clave", false, Duration.ofMillis(1));
+	}
+
+	private static List<String> modelos() {
+		return pedidos.stream().map((p) -> p.ruta().replaceAll(".*/models/|:.*", "")).toList();
+	}
+
 	private void falla(int llamadas, String mensaje, Respuesta... todas) {
 		pedidos.clear();
 		respuestas.addAll(List.of(todas));
-		assertThatThrownBy(() -> ia.pedirJson("resumen", "Resumí", "Texto", ESQUEMA)).isInstanceOf(ErrorDefinitivo.class)
+		assertThatThrownBy(() -> nuevo().pedirJson("resumen", "Resumí", "Texto", ESQUEMA))
+			.isInstanceOf(ErrorDefinitivo.class)
 			.hasMessageContaining(mensaje);
 		assertThat(pedidos).hasSize(llamadas);
 	}
