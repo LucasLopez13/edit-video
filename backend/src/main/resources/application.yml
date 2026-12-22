@@ -21,6 +21,14 @@ server:
   # Solo esta PC. Desde el celular se llega por Tailscale, que reenvía a este puerto.
   address: 127.0.0.1
   port: ${APP_PORT:8095}
+  tomcat:
+    # Si el celular pierde la señal, soltar rápido esa conexión: hasta entonces no se puede seguir la subida.
+    connection-timeout: 10s
+
+appmalu:
+  # Videos y archivos de trabajo. Relativa a la raíz del repo, desde donde arranca iniciar.ps1.
+  datos: ${DATA_DIR:data}
+  tamano-maximo: 2GB
 
 management:
   endpoints:
