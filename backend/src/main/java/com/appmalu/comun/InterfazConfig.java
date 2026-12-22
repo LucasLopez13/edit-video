@@ -1,6 +1,9 @@
 package com.appmalu.comun;
 
+import java.time.Duration;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -18,6 +21,14 @@ class InterfazConfig implements WebMvcConfigurer {
 		for (String ruta : PANTALLAS) {
 			registro.addViewController(ruta).setViewName("forward:/index.html");
 		}
+	}
+
+	/** Vite les cambia el nombre cuando cambia el contenido: se pueden guardar para siempre. */
+	@Override
+	public void addResourceHandlers(ResourceHandlerRegistry registro) {
+		registro.addResourceHandler("/assets/**")
+			.addResourceLocations("classpath:/static/assets/")
+			.setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
 	}
 
 }

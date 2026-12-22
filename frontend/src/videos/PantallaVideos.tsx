@@ -38,7 +38,7 @@ export function PantallaVideos() {
           <button
             type="button"
             onClick={() => cargar()}
-            className="min-h-12 rounded-full bg-birome px-6 font-titulo text-lg font-semibold text-white active:bg-tinta"
+            className="min-h-12 rounded-full bg-acento px-6 font-titulo text-lg font-semibold text-sobre-acento active:bg-tinta"
           >
             Reintentar
           </button>
@@ -46,7 +46,7 @@ export function PantallaVideos() {
       )}
 
       {carga.fase === 'lista' && carga.videos.length === 0 && (
-        <div className="flex flex-1 flex-col gap-7">
+        <div className="flex flex-col gap-7 md:flex-row md:items-end md:gap-10 lg:gap-16">
           <MuestraSubtitulos />
           <Vacio titulo="Todavía no hay videos">
             Cuando subas uno, acá vas a ver cómo avanza hasta quedar listo para publicar.
@@ -55,7 +55,7 @@ export function PantallaVideos() {
       )}
 
       {carga.fase === 'lista' && carga.videos.length > 0 && (
-        <ul className="divide-y divide-tinta/15">
+        <ul className="divide-y divide-borde lg:max-w-3xl">
           {carga.videos.map((v) => (
             <li key={v.id} className="py-4">
               <p className="font-titulo text-xl font-semibold">{v.titulo}</p>

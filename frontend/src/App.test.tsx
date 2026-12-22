@@ -3,6 +3,12 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from './App';
 
+// jsdom no tiene WebGL.
+vi.mock('./freud/EscenaFreud', () => ({ default: () => null }));
+
+// jsdom no tiene matchMedia: dispositivo en modo claro.
+window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+
 const abrir = (ruta: string) =>
   render(
     <MemoryRouter initialEntries={[ruta]}>
@@ -44,4 +50,24 @@ test('la navegación cambia de sección y marca la activa', async () => {
   fireEvent.click(screen.getByRole('link', { name: 'Cursada' }));
   expect(screen.getByRole('heading', { name: 'Mi cursada' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Cursada' }).getAttribute('aria-current')).toBe('page');
+});
+
+test('al tocar a Freud cambia la frase', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => responder([])));
+  abrir('/videos');
+  const freud = await screen.findByRole('button', { name: 'Que Freud diga otra frase' });
+  expect(freud.textContent).toContain('Freud no hablaba');
+  fireEvent.click(freud);
+  expect(freud.textContent).toContain('¿Y eso');
+});
+
+test('el modo elegido se recuerda, y al volver al del dispositivo se olvida', () => {
+  vi.stubGlobal('fetch', vi.fn(async () => responder([])));
+  abrir('/chat');
+  fireEvent.click(screen.getByRole('button', { name: 'Usar modo oscuro' }));
+  expect(document.documentElement.dataset.tema).toBe('oscuro');
+  expect(localStorage.getItem('tema')).toBe('oscuro');
+  fireEvent.click(screen.getByRole('button', { name: 'Usar modo claro' }));
+  expect(document.documentElement.dataset.tema).toBe('claro');
+  expect(localStorage.getItem('tema')).toBeNull();
 });

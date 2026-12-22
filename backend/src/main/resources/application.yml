@@ -10,6 +10,12 @@ spring:
     password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: 5
+  web:
+    resources:
+      cache:
+        # El jar fecha todo en 1980: sin esto el navegador se queda con versiones viejas.
+        cachecontrol:
+          no-store: true
 
 server:
   # Solo esta PC. Desde el celular se llega por Tailscale, que reenvía a este puerto.

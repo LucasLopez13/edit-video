@@ -2,10 +2,12 @@ package com.appmalu.videos;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -69,6 +71,19 @@ class VideoApiTest {
 		mvc.perform(get("/manifest.json"))
 			.andExpect(status().isOk())
 			.andExpect(content().contentType("application/json"));
+	}
+
+	@Test
+	void laPaginaNoSeGuardaEnCachePeroSusArchivosSi() throws Exception {
+		assumeTrue(getClass().getResource("/static/index.html") != null);
+		String pagina = mvc.perform(get("/index.html"))
+			.andExpect(header().string("Cache-Control", "no-store"))
+			.andReturn().getResponse().getContentAsString();
+		var archivo = java.util.regex.Pattern.compile("/assets/[^\"]+\\.js").matcher(pagina);
+		assertTrue(archivo.find());
+		mvc.perform(get(archivo.group()))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "max-age=31536000, public, immutable"));
 	}
 
 	@Test

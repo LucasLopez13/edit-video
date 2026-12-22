@@ -2,18 +2,37 @@
 @import '@fontsource-variable/gabarito';
 @import '@fontsource-variable/atkinson-hyperlegible-next';
 
-/* Birome sobre papel, y resaltador para lo activo: el mismo gesto que la palabra
-   resaltada de los subtítulos. El amarillo se usa solo para eso. */
+/* De día, celeste con marcas lila; de noche se invierten: violeta con marcas celestes.
+   La marca se usa solo para lo activo, como la palabra resaltada de los subtítulos. */
 @theme {
-  --color-papel: #eef2fb;
-  --color-hoja: #ffffff;
-  --color-tinta: #18204f;
-  --color-tinta-suave: #525b86;
-  --color-birome: #2438c9;
-  --color-resaltador: #ffe14d;
-  --color-corrector: #c22f4e;
+  --color-papel: #dff1fc;
+  --color-hoja: #f6f2ff;
+  --color-borde: #bda9ee;
+  --color-tinta: #2a1f5c;
+  --color-tinta-suave: #574d85;
+  --color-acento: #6842c4;
+  --color-sobre-acento: #ffffff;
+  --color-escenario: #86cdf2;
+  --color-marca: #cdb2ff;
+  --color-corrector: #b3234a;
+  /* Igual en los dos modos: borde de los subtítulos y texto sobre la marca. */
+  --color-trazo: #221850;
   --font-titulo: 'Gabarito Variable', sans-serif;
   --font-texto: 'Atkinson Hyperlegible Next Variable', sans-serif;
+}
+
+[data-tema='oscuro'] {
+  color-scheme: dark;
+  --color-papel: #171233;
+  --color-hoja: #221a49;
+  --color-borde: #46398a;
+  --color-tinta: #eeeaff;
+  --color-tinta-suave: #b6aee0;
+  --color-acento: #c6abff;
+  --color-sobre-acento: #221850;
+  --color-escenario: #7459cf;
+  --color-marca: #92d8fb;
+  --color-corrector: #ff9db4;
 }
 
 @layer base {
@@ -24,7 +43,7 @@
     -webkit-tap-highlight-color: transparent;
   }
   :focus-visible {
-    outline: 3px solid var(--color-birome);
+    outline: 3px solid var(--color-acento);
     outline-offset: 3px;
     border-radius: 4px;
   }
@@ -35,11 +54,12 @@
   background: linear-gradient(
       176deg,
       transparent 18%,
-      var(--color-resaltador) 19%,
-      var(--color-resaltador) 84%,
+      var(--color-marca) 19%,
+      var(--color-marca) 84%,
       transparent 85%
     )
     no-repeat;
+  color: var(--color-trazo);
   padding-inline: 0.18em;
   margin-inline: -0.18em;
 }
@@ -61,4 +81,10 @@
   .palabra-activa {
     animation: none;
   }
+}
+
+/* Borde oscuro alrededor de las letras, como en el video final. */
+.subtitulo > span > span:not(.resaltado) {
+  -webkit-text-stroke: 0.16em var(--color-trazo);
+  paint-order: stroke fill;
 }
