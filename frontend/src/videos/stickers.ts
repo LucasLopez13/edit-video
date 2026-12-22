@@ -1,4 +1,4 @@
-import type { Sticker } from './api';
+import type { Grupo, Sticker } from './api';
 
 export const MAXIMO_STICKERS = 20;
 
@@ -69,12 +69,31 @@ export function acomodar(s: Sticker): Sticker {
   };
 }
 
-/** Uno nuevo en ese momento del original. Si a esa hora ya hay otro de ese lado, va al otro. */
-export function nuevo(nombre: string, ini: number, otros: Sticker[]): Sticker {
+/** Lo que ocupa cada letra de un subtítulo, en fracción del ancho. Aproximado: entran unas 20 por línea. */
+const LETRA = 0.044;
+
+/** Dónde queda, a lo ancho, la palabra que se dice en ese momento del original. */
+function dondeEsta(ini: number, grupos: Grupo[]): number {
+  const grupo = grupos.find((g) => ini >= g.ini - 0.01 && ini < g.fin);
+  if (!grupo) return 0.5;
+  const activa = Math.max(0, grupo.partes.findLastIndex((p) => ini >= p.ini - 0.01));
+  const largo = (partes: Grupo['partes']) => partes.map((p) => p.texto).join(' ').length;
+  const antes = activa ? largo(grupo.partes.slice(0, activa)) + 1 : 0;
+  const centro = antes + grupo.partes[activa]!.texto.length / 2 - largo(grupo.partes) / 2;
+  return 0.5 + centro * LETRA * grupo.escala;
+}
+
+/**
+ * Uno nuevo en ese momento del original: apoyado sobre el subtítulo, encima de la palabra que se está
+ * diciendo. Si a esa hora ya hay otro ahí, va al lado.
+ */
+export function nuevo(nombre: string, ini: number, otros: Sticker[], grupos: Grupo[] = []): Sticker {
   const cartel = CARTELES.find((c) => c.nombre === nombre);
-  const cerca = otros.filter((o) => Math.abs(o.ini - ini) < 2);
-  // Los carteles, parejos de alto: si no, los cortos taparían la cara.
-  const x = cartel ? 0.47 : cerca.some((o) => o.x > 0.6) ? 0 : 1;
-  const y = cartel ? 0 : 0.27;
-  return acomodar({ nombre, ini, dura: 2, x, y, tamano: cartel ? Math.min(0.55, 0.2 / cartel.proporcion) : 0.26 });
+  // Los carteles, parejos de alto.
+  const tamano = cartel ? Math.min(0.5, 0.2 / cartel.proporcion) : 0.22;
+  const s = acomodar({ nombre, ini, dura: 2, x: dondeEsta(ini, grupos), y: 1, tamano });
+  const choca = otros.find((o) => Math.abs(o.ini - ini) < 2 && Math.abs(o.y - s.y) < 0.12 && Math.abs(o.x - s.x) < (o.tamano + tamano) / 2);
+  if (!choca) return s;
+  const paso = (choca.tamano + tamano) / 2 + 0.02;
+  return acomodar({ ...s, x: choca.x + (choca.x > 0.47 ? -paso : paso) });
 }

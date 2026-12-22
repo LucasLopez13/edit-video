@@ -125,7 +125,7 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
     const t = Math.min(aFinal(v?.currentTime ?? 0, revision.tramos), Math.max(0, revision.duracionFinal - 1));
     const ini = aOriginal(t, revision.tramos);
     if (v) v.currentTime = ini + 0.01;
-    cambiarStickers([...stickers, nuevo(nombre, ini, stickers)]);
+    cambiarStickers([...stickers, nuevo(nombre, ini, stickers, revision.grupos)]);
     setElegido(stickers.length);
     // En el celular la vista previa queda arriba, fuera de la pantalla.
     v?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
@@ -144,7 +144,7 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
   };
 
   const ponerAutomaticos = () => {
-    const nuevos = automaticos(revision.palabras, revision.tramos, revision.duracionFinal, stickers);
+    const nuevos = automaticos(revision, stickers);
     if (nuevos.length === 0) {
       avisar(stickers.length ? 'No encontré lugar para más' : 'No encontré palabras para ilustrar', {
         dibujo: 'lupa',

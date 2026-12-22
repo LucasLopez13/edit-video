@@ -3,8 +3,13 @@ import type { Sticker, Tramo } from './api';
 import { acomodar, imagen, nombreDe } from './stickers';
 import { aFinal } from './tiempos';
 
-/** Cuánto tarda en acomodarse al aparecer, en segundos. Igual que en Filtro.java. */
-const SALTO = 0.22;
+/** Cuánto tarda en entrar, con un rebote, y en irse, en segundos. Igual que en Filtro.java. */
+const ENTRADA = 0.3;
+const SALIDA = 0.12;
+const escala = (paso: number, falta: number) => {
+  const p = Math.min(0, paso / ENTRADA - 1);
+  return Math.max(0, Math.min(1 + 2.70158 * p ** 3 + 1.70158 * p ** 2, falta / SALIDA));
+};
 
 const FLECHAS: Record<string, [number, number]> = {
   ArrowLeft: [-0.02, 0],
@@ -34,8 +39,6 @@ export function StickersEncima({ stickers, tramos, t, andando, elegido, alElegir
       {stickers.map((s, n) => {
         const paso = t - aFinal(s.ini, tramos);
         if (paso < 0 || paso >= s.dura) return null;
-        // Quieto se muestra ya en su lugar, para poder acomodarlo.
-        const salto = andando ? 90 * Math.max(0, 1 - paso / SALTO) ** 2 : 0;
         const dondeToca = (e: React.PointerEvent) => {
           const r = capa.current!.getBoundingClientRect();
           return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
@@ -69,7 +72,13 @@ export function StickersEncima({ stickers, tramos, t, andando, elegido, alElegir
             className={`pointer-events-auto absolute -translate-1/2 cursor-grab touch-none active:cursor-grabbing ${
               n === elegido && !andando ? 'rounded-lg outline-2 outline-offset-2 outline-white outline-dashed' : ''
             }`}
-            style={{ left: `${s.x * 100}%`, top: `${(s.y + salto / 1920) * 100}%`, width: `${s.tamano * 100}%` }}
+            style={{
+              left: `${s.x * 100}%`,
+              top: `${s.y * 100}%`,
+              width: `${s.tamano * 100}%`,
+              // Quieto se muestra entero, para poder acomodarlo.
+              scale: andando ? escala(paso, s.dura - paso) : 1,
+            }}
           >
             <img src={imagen(s.nombre)} alt="" draggable={false} className="block w-full select-none" />
           </button>

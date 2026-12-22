@@ -176,8 +176,8 @@ test('pone un sticker, lo cambia y se guarda antes de armar', async () => {
   expect(await screen.findByText('Armando el video final')).toBeTruthy();
   expect(enviados.map(([r]) => r)).toEqual(['PUT /edicion', 'POST /render']);
   const [s] = (enviados[0]![1] as { stickers: { x: number }[] }).stickers;
-  expect(s).toMatchObject({ nombre: 'cerebro', ini: 0.4, dura: 4, tamano: 0.26 });
-  expect(s!.x).toBeCloseTo(0.74);
+  expect(s).toMatchObject({ nombre: 'cerebro', ini: 0.4, dura: 4, tamano: 0.22 });
+  expect(s!.x).toBeCloseTo(0.48);
 });
 
 test('pone stickers automáticos sin tocar los propios, y se puede deshacer', async () => {
@@ -250,7 +250,8 @@ test('los stickers nunca tapan los subtítulos ni los botones', () => {
     }
   }
   const primero = nuevo('idea', 3, []);
-  expect(nuevo('ojos', 3, [primero]).x).toBeLessThan(0.4);
+  const segundo = nuevo('ojos', 3, [primero]);
+  expect(Math.abs(segundo.x - primero.x), 'uno al lado del otro').toBeGreaterThan(0.21);
 });
 
 test('cambia el nombre de un video', async () => {

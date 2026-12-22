@@ -17,8 +17,10 @@ final class Filtro {
 	private Filtro() {
 	}
 
-	/** Cuánto tarda en acomodarse un sticker que aparece, en segundos. Igual que en StickersEncima.tsx. */
-	private static final double SALTO = 0.22;
+	/** Cuánto tarda un sticker en entrar y en irse, en segundos. Igual que en StickersEncima.tsx. */
+	private static final double ENTRADA = 0.3;
+
+	private static final double SALIDA = 0.12;
 
 	/**
 	 * Imagen vertical, a 30 cuadros, cortada, con stickers y con los subtítulos encima. Sale por [v].
@@ -30,17 +32,25 @@ final class Filtro {
 				+ (hdr ? FFmpeg.HDR_A_SDR : "") + ",format=yuv420p" + stickers(cortes, stickers) + "," + subtitulos + "[v]";
 	}
 
-	/** Cada uno se apoya sobre el resultado del anterior. Sube apenas al aparecer. */
+	/** Cada uno se apoya sobre el resultado del anterior. Entra con un rebote y se va achicándose. */
 	private static String stickers(Cortes cortes, List<Sticker> stickers) {
 		StringBuilder s = new StringBuilder();
 		for (int i = 0; i < stickers.size(); i++) {
 			Sticker k = stickers.get(i);
-			double ini = cortes.remapear(k.ini());
+			long desde = Math.round(cortes.remapear(k.ini()) * Cortes.FPS);
+			long cuadros = Math.max(1, Math.round(k.dura() * Cortes.FPS));
+			String paso = "(t-" + desde + "/" + Cortes.FPS + ")";
+			String falta = "((" + (desde + cuadros) + "/" + Cortes.FPS + "-t)/" + SALIDA + ")";
+			String vuelta = "min(0," + paso + "/" + ENTRADA + "-1)";
+			// Se agranda dentro de un cuadro fijo y transparente, para que el centro no se mueva.
+			long lado = Math.round(k.tamano() * 1080 * 0.6) * 2;
 			s.append(String.format(Locale.ROOT, "[b%1$d];\n"
-					+ "[%2$d:v]scale=%3$d:-2:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=yuva420p[s%1$d];\n"
-					+ "[b%1$d][s%1$d]overlay=x='%4$.1f-w/2':y='%5$.1f-h/2+90*pow(max(0,1-(t-%6$.3f)/%7$.2f),2)'"
-					+ ":enable='gte(t,%6$.3f)*lt(t,%8$.3f)'", i, i + 1, Math.round(k.tamano() * 540) * 2, k.x() * 1080,
-					k.y() * 1920, ini, SALTO, ini + k.dura()));
+					+ "[%2$d:v]settb=1/%3$d,loop=loop=%4$d:size=1,setpts=N+%5$d,format=yuva420p,"
+					+ "scale=w='2*max(1,round(%6$.1f*min(1+2.70158*pow(%7$s,3)+1.70158*pow(%7$s,2),max(0,%8$s))))'"
+					+ ":h=-2:eval=frame:flags=bicubic:out_color_matrix=bt709:out_range=tv,"
+					+ "pad=w=%9$d:h=%9$d:x='(ow-iw)/2':y='(oh-ih)/2':color=black@0:eval=frame[s%1$d];\n"
+					+ "[b%1$d][s%1$d]overlay=x='%10$.1f-w/2':y='%11$.1f-h/2':eof_action=pass", i, i + 1, Cortes.FPS,
+					cuadros - 1, desde, k.tamano() * 540, vuelta, falta, lado, k.x() * 1080, k.y() * 1920));
 		}
 		return s.toString();
 	}
