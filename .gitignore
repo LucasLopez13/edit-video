@@ -1,0 +1,27 @@
+# Claves y configuración local
+.env
+.env.*
+!.env.example
+
+# Datos de la app (videos, audio, apuntes)
+/data/
+*.mp4
+*.mov
+*.m4v
+*.wav
+*.flac
+
+# Backend
+target/
+*.log
+
+# Frontend
+node_modules/
+dist/
+
+# IDE y sistema
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
