@@ -1,6 +1,7 @@
-// Preguntas de control del chat, contra la app abierta y la IA real (gasta unos centavos de dólar).
+// Preguntas de control del chat, contra la app abierta y la IA real (usa parte del límite gratis del día).
 //   node scripts/control.mjs          todas
 //   node scripts/control.mjs 3 11     solo esas
+// Si el límite por minuto molesta, PAUSA=30 espera esos segundos entre preguntas.
 // Deja las respuestas en data/control.md, con lo que se espera de cada una, para leerlas y juzgarlas.
 // Crea una materia de prueba y al terminar borra todo lo que creó.
 import { writeFileSync } from 'node:fs';
@@ -79,9 +80,15 @@ const resultados = [];
 let materia;
 let ideas = [];
 try {
-  // De a 3, para no esperar tanto ni pasarse del límite de pedidos de la cuenta.
+  // De a una: el plan gratis tiene pocos pedidos por minuto y cada pregunta usa varios.
   const tanda = async (lista) => {
-    for (let i = 0; i < lista.length; i += 3) resultados.push(...(await Promise.all(lista.slice(i, i + 3).map(preguntar))));
+    for (const caso of lista) {
+      const r = await preguntar(caso);
+      resultados.push(r);
+      console.log(`${r.n}. ${r.mensaje.error ?? 'listo'}`);
+      if (r.mensaje.error?.includes('por hoy')) return;
+      await new Promise((listo) => setTimeout(listo, 1000 * (process.env.PAUSA ?? 5)));
+    }
   };
   await tanda(correr.filter((c) => !c.conMaterial));
   if (correr.some((c) => c.conMaterial)) {

@@ -86,6 +86,16 @@ test('con materias cargadas propone preguntas sobre ellas', async () => {
   expect(await screen.findByRole('button', { name: /^¿Qué temas de Evolutiva/ })).toBeTruthy();
 });
 
+test('avisa adónde va lo que escribe, según la IA configurada', async () => {
+  servidor({ ...VACIO, 'GET /api/ia': () => responder({ empresa: 'Google', compartida: true }) });
+  abrir('/chat');
+  expect(await screen.findByText(/se envía a Google, que puede usarlo.*No pongas datos personales/)).toBeTruthy();
+  cleanup();
+  servidor({ ...VACIO, 'GET /api/ia': () => responder({ empresa: 'Anthropic', compartida: false }) });
+  abrir('/chat');
+  expect(await screen.findByText(/se envía a Anthropic\. No pongas/)).toBeTruthy();
+});
+
 test('si no se pudo enviar, no pierde lo que escribió', async () => {
   servidor(VACIO);
   abrir({ pathname: '/chat', state: { pedido: 'Armame el guion' } });

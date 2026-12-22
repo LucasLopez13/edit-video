@@ -1,6 +1,7 @@
 import { ArrowUp, Check, Copy, Trash2 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { AvisoDatos } from '../comun/AvisoDatos';
 import { BOTON_BORDE, BOTON_TEXTO } from '../comun/botones';
 import { Pantalla, Vacio } from '../comun/Pantalla';
 import { leer, type Materia } from '../cursada/api';
@@ -363,6 +364,9 @@ function Inicio({ alElegir }: { alElegir: (pregunta: string) => void }) {
           </ul>
         </>
       )}
+      <div className="mt-8">
+        <AvisoDatos que="Lo que escribís acá" />
+      </div>
     </div>
   );
 }

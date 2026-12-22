@@ -4,13 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import com.anthropic.core.JsonValue;
-import com.anthropic.models.messages.Tool;
 import com.appmalu.cursada.IdeaRepository;
 import com.appmalu.glosario.GlosarioRepository;
+import com.appmalu.ia.Ia.Herramienta;
 import com.appmalu.transcripcion.Palabra;
 import com.appmalu.transcripcion.TranscripcionRepository;
 import com.appmalu.videos.VideoRepository;
@@ -26,7 +26,7 @@ class Herramientas {
 
 	private static final Map<String, Object> NUMERO = Map.of("type", "integer");
 
-	static final List<Tool> TODAS = List.of(
+	static final List<Herramienta> TODAS = List.of(
 			tool("ver_materia", "Qué hay cargado de una materia: resumen, unidades y temas de cada material, y sus secciones con id.",
 					Map.of("materia_id", NUMERO), "materia_id"),
 			tool("buscar_en_material",
@@ -223,18 +223,11 @@ class Herramientas {
 		return datos.get(campo) instanceof Number n ? n.longValue() : null;
 	}
 
-	private static Tool tool(String nombre, String descripcion, Map<String, Object> campos, String... obligatorios) {
-		var propiedades = Tool.InputSchema.Properties.builder();
+	private static Herramienta tool(String nombre, String descripcion, Map<String, Object> campos,
+			String... obligatorios) {
 		// En orden fijo: si cambiara, no serviría la caché.
-		campos.entrySet()
-			.stream()
-			.sorted(Map.Entry.comparingByKey())
-			.forEach((c) -> propiedades.putAdditionalProperty(c.getKey(), JsonValue.from(c.getValue())));
-		return Tool.builder()
-			.name(nombre)
-			.description(descripcion)
-			.inputSchema(Tool.InputSchema.builder().properties(propiedades.build()).required(List.of(obligatorios)).build())
-			.build();
+		return new Herramienta(nombre, descripcion,
+				new TreeMap<>(Map.of("type", "object", "properties", new TreeMap<>(campos), "required", List.of(obligatorios))));
 	}
 
 }

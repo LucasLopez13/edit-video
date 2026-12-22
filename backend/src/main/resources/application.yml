@@ -53,11 +53,21 @@ appmalu:
   deepgram:
     url: https://api.deepgram.com/v1/listen
     clave: ${DEEPGRAM_API_KEY:}
+  ia:
+    # gemini o claude
+    proveedor: ${IA_PROVEEDOR:gemini}
+    # Dólares por mes. Al llegar, la app deja de usar la IA paga hasta el mes siguiente.
+    tope-mensual: ${IA_TOPE_MENSUAL:8}
+  gemini:
+    url: https://generativelanguage.googleapis.com
+    clave: ${GEMINI_API_KEY:}
+    # Si la clave es de un proyecto con facturación: cuenta el gasto y aplica el tope.
+    pago: ${GEMINI_PAGO:false}
+    # Antes de reintentar, si Google no dice cuánto esperar. Cada vez se cuadruplica.
+    espera: 2s
   anthropic:
     url: https://api.anthropic.com
     clave: ${ANTHROPIC_API_KEY:}
-    # Dólares por mes. Al llegar, la app deja de usar la IA hasta el mes siguiente.
-    tope-mensual: ${IA_TOPE_MENSUAL:8}
 
 management:
   endpoints:

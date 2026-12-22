@@ -41,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** De punta a punta, con un servidor local que hace de Anthropic. No es transaccional: se responde en otro hilo. */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@SpringBootTest(properties = "appmalu.ia.proveedor=claude")
 @AutoConfigureMockMvc
 class ChatTest {
 

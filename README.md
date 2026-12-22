@@ -17,13 +17,19 @@ Todos los comandos se corren desde la raíz, en PowerShell.
 
 ## Configuración
 
-Copiar `.env.example` como `.env` y completar `DB_PASSWORD`, `DEEPGRAM_API_KEY` y `ANTHROPIC_API_KEY`. Si el puerto 5432 está ocupado, cambiar `DB_PORT`.
+Copiar `.env.example` como `.env` y completar `DB_PASSWORD`, `DEEPGRAM_API_KEY` y `GEMINI_API_KEY`. Si el puerto 5432 está ocupado, cambiar `DB_PORT`.
 
 Si la app avisa que falta FFmpeg, poner su carpeta en `FFMPEG_DIR`.
 
 El audio de cada video que se sube se envía a Deepgram para transcribirlo. El video no sale de la PC.
 
-El texto de los programas y apuntes, lo que se escribe en el chat y las transcripciones que consulta se envían a Anthropic. No cargar casos clínicos ni datos de pacientes. El gasto de IA se frena al llegar a `IA_TOPE_MENSUAL` (USD 8 por mes).
+El texto de los programas y apuntes, lo que se escribe en el chat y las transcripciones que consulta se envían a la IA. No cargar datos personales, casos clínicos ni datos de pacientes.
+
+- **Gemini gratis** (por defecto): la clave se crea en https://aistudio.google.com/api-keys, en un proyecto **sin facturación**. Google puede usar lo que se envía para mejorar sus productos, y puede leerlo una persona. Tiene un límite de uso por minuto y por día.
+- **Gemini pago:** con la clave de un proyecto con facturación, poner `GEMINI_PAGO=true`. Así la app cuenta el gasto y Google no usa los datos para mejorar sus productos.
+- **Claude** (pago): `IA_PROVEEDOR=claude` y `ANTHROPIC_API_KEY`.
+
+La IA paga se frena al llegar a `IA_TOPE_MENSUAL` (USD 8 por mes). Los cambios del `.env` se toman al reiniciar la app.
 
 ## PC de desarrollo
 
@@ -43,7 +49,7 @@ cd frontend; npm run dev
 
 Y abrir http://localhost:5180.
 
-Para revisar cómo responde el chat, con la app iniciada y la clave de Anthropic cargada (gasta unos centavos de dólar):
+Para revisar cómo responde el chat, con la app iniciada y la clave de la IA cargada (usa parte del límite gratis del día):
 
 ```powershell
 node scripts/control.mjs

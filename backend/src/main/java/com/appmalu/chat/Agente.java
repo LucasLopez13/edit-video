@@ -12,22 +12,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import com.anthropic.models.messages.CacheControlEphemeral;
-import com.anthropic.models.messages.ContentBlock;
-import com.anthropic.models.messages.ContentBlockParam;
-import com.anthropic.models.messages.Message;
-import com.anthropic.models.messages.MessageCreateParams;
-import com.anthropic.models.messages.MessageParam;
-import com.anthropic.models.messages.OutputConfig;
-import com.anthropic.models.messages.StopReason;
-import com.anthropic.models.messages.TextBlockParam;
-import com.anthropic.models.messages.ToolResultBlockParam;
-import com.anthropic.models.messages.ToolUseBlock;
 import com.appmalu.chat.ChatRepository.Fuente;
 import com.appmalu.chat.ChatRepository.Mensaje;
 import com.appmalu.chat.ChatRepository.Resumen;
 import com.appmalu.cola.ErrorDefinitivo;
-import com.appmalu.ia.Claude;
+import com.appmalu.ia.Ia;
+import com.appmalu.ia.Ia.Resultado;
+import com.appmalu.ia.Ia.Turno;
+import com.appmalu.ia.Ia.Uso;
+import com.appmalu.ia.Ia.Vuelta;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -89,7 +82,7 @@ class Agente {
 	private static final String ESQUEMA_RESUMEN = """
 			{"type":"object","properties":{"resumen":{"type":"string"}},"required":["resumen"],"additionalProperties":false}""";
 
-	private final Claude claude;
+	private final Ia ia;
 
 	private final ChatRepository chat;
 
@@ -99,8 +92,8 @@ class Agente {
 
 	private final JsonMapper json;
 
-	Agente(Claude claude, ChatRepository chat, Apuntes apuntes, Herramientas herramientas, JsonMapper json) {
-		this.claude = claude;
+	Agente(Ia ia, ChatRepository chat, Apuntes apuntes, Herramientas herramientas, JsonMapper json) {
+		this.ia = ia;
 		this.chat = chat;
 		this.apuntes = apuntes;
 		this.herramientas = herramientas;
@@ -111,36 +104,15 @@ class Agente {
 	Respuesta responder(long conversacion, Oyente oyente) throws IOException {
 		Resumen resumen = chat.resumen(conversacion);
 		List<Mensaje> historia = sinResumir(conversacion, resumen);
-		String contexto = contexto(resumen);
-
-		var pedido = MessageCreateParams.builder()
-			.model(Claude.CHAT)
-			.maxTokens(Claude.MAXIMO_CHAT)
-			.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.MEDIUM).build())
-			.systemOfTextBlockParams(List.of(
-					// Igual en todas las conversaciones: queda en caché junto con las herramientas.
-					TextBlockParam.builder().text(SISTEMA).cacheControl(CacheControlEphemeral.builder().build()).build(),
-					TextBlockParam.builder().text(contexto).build()))
-			// Y también lo ya hablado, para la próxima vuelta.
-			.cacheControl(CacheControlEphemeral.builder().build());
-		Herramientas.TODAS.forEach(pedido::addTool);
-		int letras = SISTEMA.length() + contexto.length() + 6000;
 		Set<Long> vistas = new HashSet<>();
-		for (Mensaje m : historia) {
-			if (m.esDeElla()) {
-				pedido.addUserMessage(m.contenido());
-			}
-			else {
-				pedido.addAssistantMessage(m.contenido());
-				m.fuentes().forEach((f) -> vistas.add(f.seccionId()));
-			}
-			letras += m.contenido().length();
-		}
+		historia.forEach((m) -> m.fuentes().forEach((f) -> vistas.add(f.seccionId())));
+		var charla = ia.conversar("chat", SISTEMA, contexto(resumen), Herramientas.TODAS,
+				historia.stream().map((m) -> new Turno(m.esDeElla(), m.contenido())).toList());
 
 		StringBuilder texto = new StringBuilder();
-		for (int vuelta = 0;; vuelta++) {
+		for (int consultas = 0;; consultas++) {
 			boolean[] empezo = { texto.isEmpty() };
-			Message r = claude.conversar("chat", pedido.build(), letras, (pedazo) -> {
+			Vuelta r = charla.seguir((pedazo) -> {
 				if (!empezo[0]) {
 					empezo[0] = true;
 					texto.append("\n\n");
@@ -149,61 +121,49 @@ class Agente {
 				texto.append(pedazo);
 				oyente.texto(pedazo);
 			});
-			String fin = r.stopReason().map(StopReason::asString).orElse("");
-			switch (fin) {
-				case "end_turn" -> {
+			switch (r.fin()) {
+				case LISTO -> {
 					if (texto.toString().isBlank()) {
 						throw new IOException("La IA terminó sin responder");
 					}
 					return revisarCitas(texto.toString(), vistas);
 				}
-				case "tool_use" -> {
-					if (vuelta > MAXIMO_CONSULTAS + 1) {
-						throw new ErrorDefinitivo("Tuve que consultar demasiadas cosas. Probá con una pregunta más puntual.");
-					}
-				}
-				case "max_tokens" -> {
+				case LARGO -> {
 					if (texto.toString().isBlank()) {
 						throw new ErrorDefinitivo("La respuesta era demasiado larga. Probá pedirla en partes.");
 					}
 					return revisarCitas(texto + "…\n\nMe quedé sin espacio. Decime \"seguí\" y continúo.", vistas);
 				}
-				case "refusal" ->
+				case NEGADA ->
 					throw new ErrorDefinitivo("La IA prefirió no responder esto. Probá preguntarlo de otra forma.");
-				default -> throw new IOException("Respuesta de la IA sin terminar: " + fin);
-			}
-			// Va tal cual llegó: la IA necesita sus propios bloques de pensamiento para seguir.
-			pedido.addMessage(r);
-			List<ContentBlockParam> resultados = new ArrayList<>();
-			for (ContentBlock bloque : r.content()) {
-				if (bloque.toolUse().isPresent()) {
-					ToolResultBlockParam resultado = usar(bloque.asToolUse(), vuelta, vistas, oyente);
-					resultados.add(ContentBlockParam.ofToolResult(resultado));
-					letras += resultado.content().map((c) -> c.asString().length()).orElse(0);
+				case USAR -> {
+					if (consultas > MAXIMO_CONSULTAS + 1) {
+						throw new ErrorDefinitivo("Tuve que consultar demasiadas cosas. Probá con una pregunta más puntual.");
+					}
 				}
 			}
-			letras += (int) r.usage().outputTokens() * 3;
-			pedido.addMessage(MessageParam.ofUserOfContentBlockParams(resultados));
+			List<Resultado> resultados = new ArrayList<>();
+			for (Uso uso : r.usos()) {
+				resultados.add(usar(uso, consultas, vistas, oyente));
+			}
+			charla.agregar(resultados);
 		}
 	}
 
-	private ToolResultBlockParam usar(ToolUseBlock uso, int vuelta, Set<Long> vistas, Oyente oyente) {
-		var resultado = ToolResultBlockParam.builder().toolUseId(uso.id());
-		if (vuelta >= MAXIMO_CONSULTAS) {
-			return resultado.content("Ya consultaste suficiente: respondé ahora con lo que tenés.").isError(true).build();
+	private Resultado usar(Uso uso, int consultas, Set<Long> vistas, Oyente oyente) {
+		if (consultas >= MAXIMO_CONSULTAS) {
+			return new Resultado(uso, "Ya consultaste suficiente: respondé ahora con lo que tenés.", true);
 		}
-		oyente.paso(Herramientas.paso(uso.name()));
+		oyente.paso(Herramientas.paso(uso.nombre()));
 		try {
-			@SuppressWarnings("unchecked")
-			Map<String, Object> datos = uso._input().convert(Map.class);
-			return resultado.content(herramientas.usar(uso.name(), datos == null ? Map.of() : datos, vistas)).build();
+			return new Resultado(uso, herramientas.usar(uso.nombre(), uso.datos(), vistas), false);
 		}
 		catch (IllegalArgumentException e) {
-			return resultado.content(String.valueOf(e.getMessage())).isError(true).build();
+			return new Resultado(uso, String.valueOf(e.getMessage()), true);
 		}
 		catch (RuntimeException e) {
-			log.warn("Falló la herramienta {}", uso.name(), e);
-			return resultado.content("No se pudo hacer por un error de la app.").isError(true).build();
+			log.warn("Falló la herramienta {}", uso.nombre(), e);
+			return new Resultado(uso, "No se pudo hacer por un error de la app.", true);
 		}
 	}
 
@@ -272,7 +232,7 @@ class Agente {
 			.collect(Collectors.joining("\n\n"));
 		String pedido = (anterior.texto().isEmpty() ? "" : "Resumen de lo anterior:\n" + anterior.texto() + "\n\n")
 				+ "Conversación:\n" + charla;
-		String respuesta = claude.pedirJson("resumen", RESUMIR, pedido, ESQUEMA_RESUMEN);
+		String respuesta = ia.pedirJson("resumen", RESUMIR, pedido, ESQUEMA_RESUMEN);
 		chat.guardarResumen(conversacion, json.readTree(respuesta).path("resumen").asString(),
 				mensajes.get(corte - 1).id());
 	}

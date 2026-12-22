@@ -1,5 +1,6 @@
 import { FileText } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { AvisoDatos } from '../comun/AvisoDatos';
 import { BOTON_BORDE, BOTON_LLENO, BOTON_TEXTO, CAMPO } from '../comun/botones';
 import { enPalabras, pegarTexto, subirPdf, type Tipo, TIPOS } from './api';
 
@@ -90,9 +91,7 @@ export function AgregarMaterial({ materia, tipoInicial, alAgregar }: { materia: 
         </div>
       )}
       {fallo && <p role="alert" className="text-lg text-corrector">{fallo}</p>}
-      <p className="max-w-[55ch] text-tinta-suave">
-        El texto se envía a Anthropic para que la IA lo lea. No cargues casos clínicos ni datos de pacientes.
-      </p>
+      <AvisoDatos que="El texto" />
     </div>
   );
 }

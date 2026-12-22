@@ -9,7 +9,7 @@ import java.util.Map;
 
 import com.appmalu.cola.ErrorDefinitivo;
 import com.appmalu.cursada.CursadaRepository.Pendiente;
-import com.appmalu.ia.Claude;
+import com.appmalu.ia.Ia;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -65,12 +65,12 @@ class Lector {
 			"required":["termino","categoria"],"properties":{"termino":{"type":"string"},
 			"categoria":{"type":"string","enum":["Autores","Conceptos"]}}}}}}""";
 
-	private final Claude claude;
+	private final Ia ia;
 
 	private final JsonMapper json;
 
-	Lector(Claude claude, JsonMapper json) {
-		this.claude = claude;
+	Lector(Ia ia, JsonMapper json) {
+		this.ia = ia;
 		this.json = json;
 	}
 
@@ -96,7 +96,7 @@ class Lector {
 				partes == 1 ? "" : "\nEsta es la parte " + parte + " de " + partes + ".", texto,
 				partes == 1 ? "entre 5 y 8" : "entre 2 y 4");
 		try {
-			return json.readValue(claude.pedirJson("LEER_MATERIAL", SISTEMA, pedido, ESQUEMA), Lectura.class);
+			return json.readValue(ia.pedirJson("LEER_MATERIAL", SISTEMA, pedido, ESQUEMA), Lectura.class);
 		}
 		catch (JacksonException e) {
 			throw new IOException("La IA devolvió algo que no se pudo leer", e);
