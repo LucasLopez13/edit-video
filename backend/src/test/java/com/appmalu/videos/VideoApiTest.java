@@ -5,11 +5,14 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
 
 import com.appmalu.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 @Import(TestcontainersConfiguration.class)
@@ -84,6 +88,30 @@ class VideoApiTest {
 		mvc.perform(get(archivo.group()))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Control", "max-age=31536000, public, immutable"));
+	}
+
+	@Test
+	void cambiaElNombre() throws Exception {
+		var id = jdbc
+			.sql("insert into video (titulo, estado, archivo, tamano) values ('IMG_1', 'SUBIDO', 'x', 1) returning id")
+			.query(UUID.class)
+			.single();
+		renombrar(id, " Apego  seguro ").andExpect(status().isOk()).andExpect(jsonPath("$.titulo").value("Apego seguro"));
+		renombrar(id, "  ").andExpect(status().isBadRequest());
+		renombrar(UUID.randomUUID(), "x").andExpect(status().isNotFound());
+	}
+
+	private ResultActions renombrar(UUID id, String titulo) throws Exception {
+		return mvc.perform(patch("/api/videos/{id}", id).contentType("application/json")
+			.content("{\"titulo\":\"" + titulo + "\"}"));
+	}
+
+	@Test
+	void entregaLasImagenesDeLosStickers() throws Exception {
+		mvc.perform(get("/api/stickers/cerebro.png"))
+			.andExpect(status().isOk())
+			.andExpect(content().contentType("image/png"));
+		mvc.perform(get("/api/stickers/nada.png")).andExpect(status().isNotFound());
 	}
 
 	@Test

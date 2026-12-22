@@ -8,6 +8,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -16,7 +19,9 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,6 +38,9 @@ class VideoController {
 	 */
 	record Resumen(UUID id, String titulo, EstadoVideo estado, Instant creadoEn, Double duracion, Integer progreso,
 			String error, Instant editableHasta) {
+	}
+
+	record Nombre(@NotBlank @Size(max = 120) String titulo) {
 	}
 
 	private final VideoRepository videos;
@@ -59,6 +67,12 @@ class VideoController {
 	@GetMapping("/{id}")
 	Resumen ver(@PathVariable UUID id) throws IOException {
 		return resumir(buscar(id));
+	}
+
+	@PatchMapping("/{id}")
+	Resumen renombrar(@PathVariable UUID id, @Valid @RequestBody Nombre nombre) throws IOException {
+		videos.renombrar(id, nombre.titulo().strip().replaceAll("\\s+", " "));
+		return ver(id);
 	}
 
 	/** Versión liviana para el navegador. Spring responde los pedidos por partes (Range). */

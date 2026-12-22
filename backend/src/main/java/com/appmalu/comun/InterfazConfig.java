@@ -29,6 +29,9 @@ class InterfazConfig implements WebMvcConfigurer {
 		registro.addResourceHandler("/assets/**")
 			.addResourceLocations("classpath:/static/assets/")
 			.setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+		registro.addResourceHandler("/api/stickers/*.png")
+			.addResourceLocations("classpath:/stickers/")
+			.setCacheControl(CacheControl.maxAge(Duration.ofDays(1)));
 	}
 
 }

@@ -9,6 +9,8 @@ import { borrarVideo } from './api';
 export type Subida =
   | { fase: 'ninguna' }
   | { fase: 'revisando'; nombre: string }
+  /** Falta que le ponga un nombre, o que siga sin ponerle. */
+  | { fase: 'nombrar'; nombre: string }
   | { fase: 'subiendo' | 'pausada' | 'sin-conexion'; nombre: string; enviado: number; total: number; videoId?: string }
   | { fase: 'error'; nombre: string; mensaje: string };
 
@@ -20,6 +22,8 @@ const ESPERA_SIN_CONEXION = 5000;
 
 let subida: Subida = { fase: 'ninguna' };
 let tus: Upload | null = null;
+/** Lo que se le manda al servidor de la subida en curso. */
+let datos: Record<string, string> = {};
 let terminadas = 0;
 let reintento: ReturnType<typeof setTimeout> | undefined;
 const oyentes = new Set<() => void>();
@@ -81,10 +85,11 @@ export async function subir(archivo: File) {
   if (problema) return cambiar({ fase: 'error', nombre, mensaje: problema });
 
   const total = archivo.size;
+  datos = { filename: archivo.name, filetype: archivo.type };
   const nueva = new Upload(archivo, {
     endpoint: '/api/uploads',
     chunkSize: PARTE,
-    metadata: { filename: archivo.name, filetype: archivo.type },
+    metadata: datos,
     // Sin la fecha: el iPhone la cambia cada vez que se elige el mismo video.
     fingerprint: async () => `malu-${archivo.name}-${total}`,
     removeFingerprintOnSuccess: true,
@@ -119,13 +124,28 @@ export async function subir(archivo: File) {
     },
   });
   tus = nueva;
-  cambiar({ fase: 'subiendo', nombre, enviado: 0, total });
 
-  // Si quedó a medias (se cerró la página o se apagó el celular), sigue desde ahí.
+  // Si quedó a medias (se cerró la página o se apagó el celular), sigue desde ahí. El nombre ya lo tiene.
   const previas = await nueva.findPreviousUploads();
   if (tus !== nueva) return;
-  if (previas[0]) nueva.resumeFromPreviousUpload(previas[0]);
-  if (faseActual() === 'subiendo') nueva.start();
+  if (!previas[0]) return cambiar({ fase: 'nombrar', nombre });
+  nueva.resumeFromPreviousUpload(previas[0]);
+  cambiar({ fase: 'subiendo', nombre, enviado: 0, total });
+  nueva.start();
+}
+
+/** Vacío: queda con el nombre del archivo. */
+export function nombrar(titulo: string) {
+  if (subida.fase !== 'nombrar' || !tus) return;
+  datos.titulo = titulo.trim();
+  cambiar({ fase: 'subiendo', nombre: datos.titulo || subida.nombre, enviado: 0, total: (tus.file as File).size });
+  tus.start();
+}
+
+export function descartar() {
+  if (subida.fase !== 'nombrar') return;
+  tus = null;
+  cambiar({ fase: 'ninguna' });
 }
 
 // TypeScript no sabe que cambia durante un await.

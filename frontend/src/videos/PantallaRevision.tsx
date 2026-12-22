@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Pantalla } from '../comun/Pantalla';
 import { ESTADOS, verVideo, type Video } from './api';
 import { Compartir } from './Compartir';
 import { Editor } from './Editor';
+import { NombreVideo } from './NombreVideo';
 import { BOTON_BORDE, BOTON_TEXTO } from '../comun/botones';
 
 const ESPERA = 2500;
@@ -72,11 +72,11 @@ export function PantallaRevision() {
   return (
     <>
       {volver}
-      <Pantalla titulo={video.titulo}>
+      <NombreVideo video={video} alCambiar={(titulo) => setVideo((v) => v && { ...v, titulo })} />
         {video.estado === 'RENDERIZANDO' ? (
           <Armando video={video} />
         ) : terminado && !editando ? (
-          <div className="flex flex-col gap-7 md:flex-row md:items-end md:gap-10">
+          <div className="flex flex-col gap-7 md:flex-row md:items-start md:gap-10">
             <video
               src={`/api/videos/${id}/archivo#t=0.01`}
               controls
@@ -124,7 +124,6 @@ export function PantallaRevision() {
         ) : (
           <p className="text-lg text-tinta-suave">{ESTADOS[video.estado]}. Cuando termine, vas a poder revisarlo acá.</p>
         )}
-      </Pantalla>
     </>
   );
 }

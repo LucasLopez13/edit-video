@@ -46,6 +46,8 @@ class SubidaService {
 	/** Original + versión liviana + video final. */
 	private static final int ESPACIO_POR_VIDEO = 3;
 
+	private static final int TITULO_MAXIMO = 120;
+
 	private static final Duration ABANDONO = Duration.ofHours(48);
 
 	record Avance(long recibido, long total) {
@@ -72,7 +74,8 @@ class SubidaService {
 		this.maximo = maximo.toBytes();
 	}
 
-	UUID crear(String nombre, String tipo, long tamano) throws IOException {
+	/** @param titulo el que le puso ella; vacío para usar el nombre del archivo */
+	UUID crear(String titulo, String nombre, String tipo, long tamano) throws IOException {
 		if (tamano <= 0) {
 			throw new SubidaException(HttpStatus.BAD_REQUEST, "El archivo está vacío.");
 		}
@@ -92,7 +95,11 @@ class SubidaService {
 					"No hay espacio suficiente en la computadora. Borrá videos viejos y probá de nuevo.");
 		}
 		UUID id = UUID.randomUUID();
-		String titulo = StringUtils.stripFilenameExtension(StringUtils.getFilename(nombre)).strip();
+		titulo = titulo.strip().replaceAll("\\s+", " ");
+		if (titulo.isEmpty()) {
+			titulo = StringUtils.stripFilenameExtension(StringUtils.getFilename(nombre)).strip();
+		}
+		titulo = titulo.substring(0, Math.min(titulo.length(), TITULO_MAXIMO));
 		videos.crear(id, titulo.isEmpty() ? "Video" : titulo, almacen.rutaOriginal(id, extension), tamano);
 		return id;
 	}

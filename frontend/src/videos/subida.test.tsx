@@ -61,9 +61,14 @@ async function abrirPanel() {
   vi.resetModules();
   const { PanelSubida } = await import('./PanelSubida');
   const vista = render(<PanelSubida />);
-  const elegir = async (f: File) => {
+  /** Elige el archivo y, si se lo pide, le pone nombre. null: se queda en ese paso. */
+  const elegir = async (f: File, nombre: string | null = '') => {
     fireEvent.change(vista.container.querySelector('input')!, { target: { files: [f] } });
     await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    const campo = screen.queryByLabelText('¿Qué nombre le ponés?');
+    if (!campo || nombre === null) return;
+    fireEvent.change(campo, { target: { value: nombre } });
+    fireEvent.click(screen.getByRole('button', { name: 'Subir' }));
   };
   return { elegir };
 }
@@ -94,8 +99,23 @@ test('si quedó una subida a medias del mismo video, sigue esa', async () => {
   falsa.previas = [{ uploadUrl: '/api/uploads/abc' }];
   const { elegir } = await abrirPanel();
   await elegir(video());
+  expect(screen.queryByLabelText('¿Qué nombre le ponés?'), 'ya tenía nombre').toBeNull();
   expect(falsa.ultima.resumeFromPreviousUpload).toHaveBeenCalledWith(falsa.previas[0]);
   expect(falsa.ultima.start).toHaveBeenCalledOnce();
+});
+
+test('pide el nombre antes de subir y lo manda', async () => {
+  const { elegir } = await abrirPanel();
+  await elegir(video('IMG_1234.MOV'), null);
+  expect(falsa.ultima.start).not.toHaveBeenCalled();
+  expect(screen.getByText(/queda "IMG_1234"/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(screen.getByText('Subir un video')).toBeTruthy();
+
+  await elegir(video('IMG_1234.MOV'), ' Qué es el apego ');
+  expect(falsa.ultima.start).toHaveBeenCalledOnce();
+  expect(falsa.ultima.options.metadata).toMatchObject({ filename: 'IMG_1234.MOV', titulo: 'Qué es el apego' });
+  expect(screen.getByRole('heading', { name: 'Qué es el apego' })).toBeTruthy();
 });
 
 test('sin conexión conserva el avance y sigue sola al volver', async () => {

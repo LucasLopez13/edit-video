@@ -64,6 +64,9 @@ class RevisionService {
 
 	@Transactional
 	Revision editar(UUID id, Edicion edicion) {
+		if (edicion.stickers().stream().anyMatch((s) -> getClass().getResource(s.recurso()) == null)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+		}
 		abrir(id);
 		ediciones.guardar(id, edicion);
 		return ver(id);

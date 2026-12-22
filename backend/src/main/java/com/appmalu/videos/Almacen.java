@@ -27,6 +27,9 @@ public class Almacen {
 	/** El video terminado. */
 	public static final String FINAL = "final.mp4";
 
+	/** Queda en la carpeta de un video borrado cuando Windows no dejó borrar todo. */
+	private static final String BORRADO = "borrado.txt";
+
 	/** Lo que se guarda el original después de terminado, por si quiere cambiar algo. */
 	private static final Duration GUARDA = Duration.ofDays(7);
 
@@ -108,8 +111,29 @@ public class Almacen {
 		}
 	}
 
+	/** Si alguien lo está mirando, Windows no deja: la carpeta queda marcada para {@link #borrarPendientes()}. */
 	public void borrar(UUID id) throws IOException {
-		FileSystemUtils.deleteRecursively(raiz.resolve("videos").resolve(id.toString()));
+		Path carpeta = raiz.resolve("videos").resolve(id.toString());
+		try {
+			FileSystemUtils.deleteRecursively(carpeta);
+		}
+		catch (IOException e) {
+			Files.writeString(carpeta.resolve(BORRADO), "");
+		}
+	}
+
+	/** Solo las carpetas marcadas: una que no figura en la base puede ser de otra cosa. */
+	void borrarPendientes() throws IOException {
+		Path videos = raiz.resolve("videos");
+		if (!Files.isDirectory(videos)) {
+			return;
+		}
+		try (DirectoryStream<Path> carpetas = Files.newDirectoryStream(videos,
+				(c) -> Files.exists(c.resolve(BORRADO)))) {
+			for (Path c : carpetas) {
+				borrar(UUID.fromString(c.getFileName().toString()));
+			}
+		}
 	}
 
 }

@@ -1,12 +1,14 @@
 package com.appmalu.sistema;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -152,6 +154,27 @@ class SistemaTest {
 			videos.borrar(id);
 			almacen.borrar(id);
 		}
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void siLoEstanMirandoSeBorraDespues() throws Exception {
+		UUID id = terminado(1);
+		UUID otro = terminado(1);
+		Path carpeta = almacen.resolver(almacen.rutaOriginal(id, "mov")).getParent();
+		// Un RandomAccessFile abierto no deja borrar en Windows, como el video que se está viendo.
+		try (var abierto = new RandomAccessFile(carpeta.resolve(Almacen.FINAL).toFile(), "r")) {
+			mvc.perform(delete("/api/videos/{id}", id)).andExpect(status().isNoContent());
+			mvc.perform(get("/api/videos/{id}", id)).andExpect(status().isNotFound());
+			limpieza.borrarPendientes();
+			assertThat(carpeta).exists();
+		}
+		limpieza.borrarPendientes();
+		assertThat(carpeta).doesNotExist();
+		assertThat(deVideo(otro)).hasSize(4);
+
+		videos.borrar(otro);
+		almacen.borrar(otro);
 	}
 
 	@Test

@@ -1,6 +1,8 @@
 import { Upload } from 'lucide-react';
-import { BOTON_BORDE, BOTON_LLENO } from '../comun/botones';
-import { cancelar, cerrarError, MINUTOS_MAXIMOS, pausar, peso, seguir, subir, useSubida } from './subida';
+import { useState } from 'react';
+import { BOTON_BORDE, BOTON_LLENO, CAMPO } from '../comun/botones';
+import { NOMBRE_MAXIMO } from './NombreVideo';
+import { cancelar, cerrarError, descartar, MINUTOS_MAXIMOS, nombrar, pausar, peso, seguir, subir, useSubida } from './subida';
 
 /** Elegir un video, o ver cómo va el que se está subiendo. */
 export function PanelSubida() {
@@ -41,6 +43,8 @@ export function PanelSubida() {
       </p>
     );
   }
+
+  if (s.fase === 'nombrar') return <Nombrar archivo={s.nombre} />;
 
   const porcentaje = Math.floor((s.enviado / s.total) * 100);
   return (
@@ -84,5 +88,41 @@ export function PanelSubida() {
         </span>
       </div>
     </section>
+  );
+}
+
+function Nombrar({ archivo }: { archivo: string }) {
+  const [titulo, setTitulo] = useState('');
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        nombrar(titulo);
+      }}
+      className="max-w-md"
+    >
+      <label className="block">
+        <span className="mb-2 block font-titulo text-2xl font-semibold">¿Qué nombre le ponés?</span>
+        <input
+          autoFocus
+          value={titulo}
+          maxLength={NOMBRE_MAXIMO}
+          placeholder="Ej.: Qué es el apego"
+          autoComplete="off"
+          enterKeyHint="go"
+          onChange={(e) => setTitulo(e.target.value)}
+          className={CAMPO}
+        />
+      </label>
+      <p className="mt-2 text-tinta-suave wrap-anywhere">Si lo dejás vacío, queda "{archivo}".</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="submit" className={BOTON_LLENO}>
+          Subir
+        </button>
+        <button type="button" onClick={descartar} className={BOTON_BORDE}>
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }

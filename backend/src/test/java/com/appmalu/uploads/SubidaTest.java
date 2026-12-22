@@ -100,7 +100,7 @@ class SubidaTest {
 
 	@Test
 	void siSeCortaLaConexionGuardaLoQueLlego() throws Exception {
-		UUID id = subidas.crear("a.mp4", "video/mp4", 10);
+		UUID id = subidas.crear("", "a.mp4", "video/mp4", 10);
 		InputStream cortada = new SequenceInputStream(flujo("0123"), new InputStream() {
 			@Override
 			public int read() throws IOException {
@@ -115,7 +115,7 @@ class SubidaTest {
 
 	@Test
 	void unaParteQueNoContinuaSeRechazaSinTocarElArchivo() throws Exception {
-		UUID id = subidas.crear("a.mp4", "video/mp4", 10);
+		UUID id = subidas.crear("", "a.mp4", "video/mp4", 10);
 		subidas.recibir(id, 0, flujo("0123"));
 		enviar("/api/uploads/" + id, 2, "xx").andExpect(status().isConflict());
 		enviar("/api/uploads/" + id, 8, "xx").andExpect(status().isConflict());
@@ -124,14 +124,14 @@ class SubidaTest {
 
 	@Test
 	void nuncaGuardaMasDeLoAnunciado() throws Exception {
-		UUID id = subidas.crear("a.mp4", "video/mp4", 4);
+		UUID id = subidas.crear("", "a.mp4", "video/mp4", 4);
 		assertThat(subidas.recibir(id, 0, flujo("0123456789"))).isEqualTo(4);
 		assertThat(almacen.tamano(videos.buscar(id).orElseThrow().archivo())).isEqualTo(4);
 	}
 
 	@Test
 	void dosPartesALaVezNoSeMezclan() throws Exception {
-		UUID id = subidas.crear("a.mp4", "video/mp4", 4);
+		UUID id = subidas.crear("", "a.mp4", "video/mp4", 4);
 		var leyendo = new CountDownLatch(1);
 		var seguir = new CountDownLatch(1);
 		Thread primera = Thread.ofVirtual().start(() -> {
@@ -167,7 +167,7 @@ class SubidaTest {
 
 	@Test
 	void siLaAppSeCerroAlFinalLaConsultaCompletaElEstado() throws Exception {
-		UUID id = subidas.crear("a.mp4", "video/mp4", 4);
+		UUID id = subidas.crear("", "a.mp4", "video/mp4", 4);
 		subidas.recibir(id, 0, flujo("0123"));
 		jdbc.sql("update video set estado = 'SUBIENDO'").update();
 		assertThat(subidas.avance(id).recibido()).isEqualTo(4);
@@ -194,7 +194,7 @@ class SubidaTest {
 
 	@Test
 	void borrarUnVideoBorraSusArchivos() throws Exception {
-		UUID id = subidas.crear("a.mp4", "video/mp4", 4);
+		UUID id = subidas.crear("", "a.mp4", "video/mp4", 4);
 		subidas.recibir(id, 0, flujo("0123"));
 		Path archivo = almacen.resolver(videos.buscar(id).orElseThrow().archivo());
 		mvc.perform(delete("/api/videos/" + id)).andExpect(status().isNoContent());
@@ -206,9 +206,9 @@ class SubidaTest {
 	void limpiaSoloLasSubidasSinMovimientoHace48Horas() throws Exception {
 		UUID abandonada = conArchivoDeHace(Duration.ofHours(49));
 		UUID reciente = conArchivoDeHace(Duration.ofHours(47));
-		UUID sinArchivo = subidas.crear("vacia.mp4", "video/mp4", 10);
+		UUID sinArchivo = subidas.crear("", "vacia.mp4", "video/mp4", 10);
 		jdbc.sql("update video set creado_en = now() - interval '3 days'").update();
-		UUID terminada = subidas.crear("lista.mp4", "video/mp4", 1);
+		UUID terminada = subidas.crear("", "lista.mp4", "video/mp4", 1);
 		subidas.recibir(terminada, 0, flujo("0"));
 		Files.setLastModifiedTime(almacen.resolver(videos.buscar(terminada).orElseThrow().archivo()),
 				FileTime.from(Instant.now().minus(Duration.ofDays(5))));
@@ -221,11 +221,20 @@ class SubidaTest {
 	}
 
 	private UUID conArchivoDeHace(Duration hace) throws IOException {
-		UUID id = subidas.crear("a.mp4", "video/mp4", 10);
+		UUID id = subidas.crear("", "a.mp4", "video/mp4", 10);
 		subidas.recibir(id, 0, flujo("0123"));
 		Files.setLastModifiedTime(almacen.resolver(videos.buscar(id).orElseThrow().archivo()),
 				FileTime.from(Instant.now().minus(hace)));
 		return id;
+	}
+
+	@Test
+	void usaElNombreQueLePusoElla() throws Exception {
+		mvc.perform(post("/api/uploads").header("Upload-Length", 10)
+			.header("Upload-Metadata", "filename " + base64("IMG_1234.MOV") + ",filetype " + base64("video/quicktime")
+					+ ",titulo " + base64("  Qué es   el apego ")))
+			.andExpect(status().isCreated());
+		assertThat(videos.listar().getFirst().titulo()).isEqualTo("Qué es el apego");
 	}
 
 	private ResultActions crear(String nombre, String tipo, long tamano) throws Exception {

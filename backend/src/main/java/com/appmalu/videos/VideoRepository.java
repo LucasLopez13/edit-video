@@ -55,6 +55,10 @@ public class VideoRepository {
 			.update();
 	}
 
+	void renombrar(UUID id, String titulo) {
+		jdbc.sql("update video set titulo = :titulo where id = :id").param("id", id).param("titulo", titulo).update();
+	}
+
 	/** Solo cambia si está en el estado esperado, para no pisar un avance posterior. */
 	public boolean cambiarEstado(UUID id, EstadoVideo desde, EstadoVideo hasta) {
 		return jdbc.sql("update video set estado = :hasta where id = :id and estado = :desde")

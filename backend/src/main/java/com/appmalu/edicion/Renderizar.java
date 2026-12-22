@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.IntConsumer;
@@ -98,7 +99,12 @@ class Renderizar implements Paso {
 
 		Path carpeta = original.getParent();
 		almacen.borrarTemporales(carpeta);
-		prepararFuente(carpeta);
+		copiar("/fuentes/" + FUENTE, carpeta.resolve("../../fuentes"));
+		List<String> argumentos = new ArrayList<>(List.of("-i", original.getFileName().toString()));
+		for (Sticker s : edicion.stickers()) {
+			copiar(s.recurso(), carpeta.resolve("../../stickers"));
+			argumentos.addAll(List.of("-i", "../../stickers/" + s.nombre() + ".png"));
+		}
 		String temporal = "tmp-" + UUID.randomUUID();
 		String subtitulos = temporal + ".ass";
 		String filtro = temporal + ".txt";
@@ -115,14 +121,15 @@ class Renderizar implements Paso {
 
 			// Los dos puntos y las barras de una ruta de Windows rompen el filtro: todo es relativo.
 			Files.writeString(carpeta.resolve(filtro),
-					Filtro.video(cortes, videos.esHdr(video.id()), "ass=" + subtitulos + ":fontsdir=../../fuentes")
+					Filtro.video(cortes, videos.esHdr(video.id()), edicion.stickers(),
+							"ass=" + subtitulos + ":fontsdir=../../fuentes")
 							+ ";\n" + Filtro.audio(cortes, volumen));
-			ffmpeg.convertir(List.of("-i", entrada, "-/filter_complex", filtro, "-map", "[v]", "-map", "[a]",
+			argumentos.addAll(List.of("-/filter_complex", filtro, "-map", "[v]", "-map", "[a]",
 					"-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
 					"-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
 					"-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-					"-map_metadata", "-1", "-movflags", "+faststart", salida),
-					carpeta, cortes.duracion(), progreso);
+					"-map_metadata", "-1", "-movflags", "+faststart", salida));
+			ffmpeg.convertir(argumentos, carpeta, cortes.duracion(), progreso);
 			Files.move(carpeta.resolve(salida), carpeta.resolve(Almacen.FINAL), StandardCopyOption.REPLACE_EXISTING);
 		}
 		catch (FFmpeg.NoInstalado e) {
@@ -144,14 +151,15 @@ class Renderizar implements Paso {
 				+ m.path("target_offset").asString() + ",aresample=48000";
 	}
 
-	private static void prepararFuente(Path carpeta) throws IOException {
-		Path destino = carpeta.resolve("../../fuentes").normalize().resolve(FUENTE);
+	/** Deja un recurso de la app en una carpeta del disco, para que FFmpeg lo pueda abrir. */
+	private static void copiar(String recurso, Path carpeta) throws IOException {
+		Path destino = carpeta.normalize().resolve(recurso.substring(recurso.lastIndexOf('/') + 1));
 		if (Files.exists(destino)) {
 			return;
 		}
 		Files.createDirectories(destino.getParent());
-		try (InputStream fuente = Renderizar.class.getResourceAsStream("/fuentes/" + FUENTE)) {
-			Files.copy(fuente, destino, StandardCopyOption.REPLACE_EXISTING);
+		try (InputStream origen = Renderizar.class.getResourceAsStream(recurso)) {
+			Files.copy(origen, destino, StandardCopyOption.REPLACE_EXISTING);
 		}
 	}
 

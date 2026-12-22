@@ -41,7 +41,8 @@ class SubidaController {
 	ResponseEntity<Void> crear(@RequestHeader("Upload-Length") long tamano,
 			@RequestHeader(name = "Upload-Metadata", defaultValue = "") String metadatos) throws IOException {
 		Map<String, String> datos = leerMetadatos(metadatos);
-		UUID id = subidas.crear(datos.getOrDefault("filename", ""), datos.getOrDefault("filetype", ""), tamano);
+		UUID id = subidas.crear(datos.getOrDefault("titulo", ""), datos.getOrDefault("filename", ""),
+				datos.getOrDefault("filetype", ""), tamano);
 		return ResponseEntity.created(URI.create("/api/uploads/" + id)).header(VERSION, "1.0.0").build();
 	}
 

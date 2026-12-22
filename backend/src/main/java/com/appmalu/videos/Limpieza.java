@@ -28,6 +28,12 @@ public class Limpieza {
 		this.tx = tx;
 	}
 
+	/** Los videos borrados mientras alguien los miraba. */
+	@Scheduled(initialDelay = 1, fixedDelay = 60, timeUnit = TimeUnit.MINUTES)
+	public void borrarPendientes() throws IOException {
+		almacen.borrarPendientes();
+	}
+
 	@Scheduled(initialDelay = 2, fixedDelay = 60, timeUnit = TimeUnit.MINUTES)
 	public void borrarOriginales() {
 		for (Video v : videos.listar(EstadoVideo.TERMINADO)) {

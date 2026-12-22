@@ -215,6 +215,60 @@ class ProcesamientoTest {
 	}
 
 	@Test
+	void ponerStickersEnElVideoFinal() throws Exception {
+		// Fondo azul y dos veces el mismo sticker verde: al principio y después del corte.
+		cuerpo = """
+				{"results":{"channels":[{"alternatives":[{"words":[
+				{"word":"hola","punctuated_word":"Hola","start":0.5,"end":1.0,"confidence":0.99},
+				{"word":"chau","punctuated_word":"Chau.","start":4.0,"end":4.5,"confidence":0.9}]}]}]}}""";
+		subir("mp4", "-f", "lavfi", "-i", "color=blue:s=360x640:r=30:d=6", "-f", "lavfi", "-i", "sine=d=6", "-shortest");
+		procesar();
+		for (String malo : List.of("no-existe,0.3", "../../x,0.3", "si,9")) {
+			String[] m = malo.split(",");
+			stickers("[{\"nombre\":\"" + m[0] + "\",\"ini\":0,\"dura\":1,\"x\":0.5,\"y\":0.3,\"tamano\":" + m[1] + "}]")
+				.andExpect(status().isBadRequest());
+		}
+		stickers("""
+				[{"nombre":"si","ini":0.4,"dura":0.5,"x":0.5,"y":0.3,"tamano":0.3},
+				 {"nombre":"si","ini":4.0,"dura":5,"x":0.2,"y":0.2,"tamano":0.2}]""").andExpect(status().isOk())
+			.andExpect(jsonPath("$.edicion.stickers[1].ini").value(4.0));
+		mvc.perform(post("/api/videos/{id}/render", id)).andExpect(status().isAccepted());
+		procesar();
+		assertThat(video().estado()).as(video().error()).isEqualTo(EstadoVideo.TERMINADO);
+
+		// El primero se va a los 0,5 s; el segundo aparece a los 0,9 s, después del corte.
+		assertThat(verde(0.35, 540, 576)).as("primero, a la vista").isTrue();
+		assertThat(verde(0.6, 540, 576)).as("primero, ya se fue").isFalse();
+		assertThat(verde(0.6, 216, 384)).as("segundo, todavía no").isFalse();
+		assertThat(verde(1.4, 216, 384)).as("segundo, a la vista").isTrue();
+		mvc.perform(get("/api/metricas"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.terminados").value(1))
+			.andExpect(jsonPath("$.silencio").value(org.hamcrest.Matchers.closeTo(4.4, 0.15)));
+
+		// El próximo hereda el estilo, pero no los stickers.
+		subir("mp4", "-f", "lavfi", "-i", "color=blue:s=360x640:d=5", "-f", "lavfi", "-i", "sine=d=5", "-shortest");
+		procesar();
+		mvc.perform(get("/api/videos/{id}/revision", id)).andExpect(jsonPath("$.edicion.stickers.length()").value(0));
+	}
+
+	private org.springframework.test.web.servlet.ResultActions stickers(String lista) throws Exception {
+		return mvc.perform(put("/api/videos/{id}/edicion", id).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"ritmo\":\"NORMAL\",\"estilo\":\"COLOR\",\"color\":\"#ffe500\",\"stickers\":" + lista + "}"));
+	}
+
+	/** Si alrededor de ese punto el video final es más verde que azul. */
+	private boolean verde(double segundo, int x, int y) throws Exception {
+		Path carpeta = almacen.deVideo(video(), ".");
+		ffmpeg.convertir(List.of("-ss", Double.toString(segundo), "-i", Almacen.FINAL, "-frames:v", "1", "-vf",
+				"crop=120:120:" + (x - 60) + ":" + (y - 60) + ",scale=2:2:flags=area,format=rgb24", "-f", "rawvideo",
+				"px.rgb"), carpeta, 1, (p) -> {
+				});
+		byte[] px = Files.readAllBytes(carpeta.resolve("px.rgb"));
+		return (px[1] & 0xff) > (px[2] & 0xff);
+	}
+
+	@Test
 	void siNoSePuedeArmarSigueEnRevisionConElMotivo() throws Exception {
 		subir("mp4", "-f", "lavfi", "-i", "testsrc2=s=320x240:d=1", "-f", "lavfi", "-i", "sine=d=1", "-shortest");
 		procesar();

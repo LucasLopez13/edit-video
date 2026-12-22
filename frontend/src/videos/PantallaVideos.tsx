@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Pantalla, Vacio } from '../comun/Pantalla';
 import { borrarVideo, enProceso, ESTADOS, listarVideos, reintentarVideo, type Video } from './api';
+import { Metricas } from './Metricas';
 import { MuestraSubtitulos } from './MuestraSubtitulos';
 import { BOTON_BORDE, BOTON_LLENO } from '../comun/botones';
 import { AvisoSistema } from './AvisoSistema';
@@ -73,24 +74,29 @@ export function PantallaVideos() {
       {/* Al borrar uno se vuelve a mirar cuánto espacio hay. */}
       {carga.fase === 'lista' && <AvisoSistema key={carga.videos.length} />}
 
-      {carga.fase === 'lista' && (
-        <div className={`flex flex-col gap-7 md:flex-row md:gap-10 ${vacia ? 'md:items-end lg:gap-16' : 'md:items-start lg:gap-14'}`}>
-          <MuestraSubtitulos compacta={!vacia} />
-          <div className="flex min-w-0 flex-1 flex-col gap-6">
-            {vacia && (subida.fase === 'ninguna' || subida.fase === 'error') && (
-              <Vacio titulo="Todavía no hay videos">Subí el primero y acá vas a ver cómo avanza.</Vacio>
-            )}
-            <PanelSubida />
-            {!vacia && (
-              <ul className="divide-y divide-borde border-t border-borde lg:max-w-3xl">
-                {videos.map((v) => (
-                  <Fila key={v.id} video={v} alCambiar={() => cargar()} />
-                ))}
-              </ul>
-            )}
+      <div className="flex flex-col">
+        {/* Se vuelven a pedir al terminar o borrar uno. En el celular van después de la lista. */}
+        {!vacia && <Metricas key={`${videos.length}-${videos.filter((v) => v.estado === 'TERMINADO').length}`} />}
+
+        {carga.fase === 'lista' && (
+          <div className={`flex flex-col gap-7 md:flex-row md:gap-10 ${vacia ? 'md:items-end lg:gap-16' : 'md:items-start lg:gap-14'}`}>
+            <MuestraSubtitulos compacta={!vacia} />
+            <div className="flex min-w-0 flex-1 flex-col gap-6">
+              {vacia && (subida.fase === 'ninguna' || subida.fase === 'error') && (
+                <Vacio titulo="Todavía no hay videos">Subí el primero y acá vas a ver cómo avanza.</Vacio>
+              )}
+              <PanelSubida />
+              {!vacia && (
+                <ul className="divide-y divide-borde border-t border-borde lg:max-w-3xl">
+                  {videos.map((v) => (
+                    <Fila key={v.id} video={v} alCambiar={() => cargar()} />
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {carga.fase === 'lista' && (
         <p className="mt-8 text-lg">

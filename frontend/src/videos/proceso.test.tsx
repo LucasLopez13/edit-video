@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App';
+import { tiempo } from './Metricas';
+import { acomodar, CARTELES, DIBUJOS, nuevo } from './stickers';
 import { aFinal, aOriginal, enParrafos, reloj, saltar } from './tiempos';
 
 vi.mock('../freud/EscenaFreud', () => ({ default: () => null }));
@@ -30,7 +32,7 @@ test('mientras se procesa actualiza el avance solo, y para al terminar', async (
     .mockResolvedValueOnce(responder([video({ estado: 'PREPARANDO', progreso: 40 })]))
     .mockRejectedValueOnce(new TypeError('sin red'))
     .mockResolvedValue(responder([video({ estado: 'LISTO_PARA_REVISAR' })]));
-  vi.stubGlobal('fetch', (url: string) => (url === '/api/sistema' ? Promise.resolve(responder({})) : pedir(url)));
+  vi.stubGlobal('fetch', (url: string) => (url === '/api/videos' ? pedir(url) : Promise.resolve(responder({}, 500))));
   abrir('/videos');
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('40');
@@ -71,7 +73,7 @@ const palabras = [
 ];
 const revision = (extra: object = {}) => ({
   palabras,
-  edicion: { ritmo: 'NORMAL', estilo: 'COLOR', color: '#ffe500' },
+  edicion: { ritmo: 'NORMAL', estilo: 'COLOR', color: '#ffe500', stickers: [] },
   tramos: [[0.4, 1.1], [62.4, 63.2]],
   grupos: [
     { ini: 0.5, fin: 1.05, escala: 1, partes: [{ ini: 0.5, texto: 'Hola,' }] },
@@ -140,7 +142,7 @@ test('guarda el ritmo antes de armar, muestra el avance y al terminar deja desca
   const enviados = servidor({
     'GET ': () => responder(video(estado)),
     'GET /revision': () => responder(revision()),
-    'PUT /edicion': () => responder(revision({ edicion: { ritmo: 'AGIL', estilo: 'COLOR', color: '#ffe500' } })),
+    'PUT /edicion': () => responder(revision({ edicion: { ritmo: 'AGIL', estilo: 'COLOR', color: '#ffe500', stickers: [] } })),
     'POST /render': () => new Response(null, { status: 202 }),
   });
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -156,6 +158,81 @@ test('guarda el ritmo antes de armar, muestra el avance y al terminar deja desca
   estado = { estado: 'TERMINADO' };
   await act(() => vi.advanceTimersByTimeAsync(2600));
   expect(screen.getByRole('link', { name: 'Descargar' }).getAttribute('download')).toBe('Apego.mp4');
+});
+
+test('pone un sticker, lo cambia y se guarda antes de armar', async () => {
+  const enviados = servidor({
+    'GET ': () => responder(video({ estado: 'LISTO_PARA_REVISAR', duracion: 64 })),
+    'GET /revision': () => responder(revision()),
+    'PUT /edicion': () => responder(revision()),
+    'POST /render': () => new Response(null, { status: 202 }),
+  });
+  abrir('/videos/v1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Poner Cerebro' }));
+  expect(screen.getByRole('button', { name: 'Mover Cerebro' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/^Dura/), { target: { value: '4' } });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Mover Cerebro' }), { key: 'ArrowLeft' });
+  fireEvent.click(screen.getByRole('button', { name: 'Armar el video' }));
+  expect(await screen.findByText('Armando el video final')).toBeTruthy();
+  expect(enviados.map(([r]) => r)).toEqual(['PUT /edicion', 'POST /render']);
+  const [s] = (enviados[0]![1] as { stickers: { x: number }[] }).stickers;
+  expect(s).toMatchObject({ nombre: 'cerebro', ini: 0.4, dura: 4, tamano: 0.26 });
+  expect(s!.x).toBeCloseTo(0.74);
+});
+
+test('quita un sticker', async () => {
+  const s = { nombre: 'mito', ini: 0.4, dura: 2, x: 0.5, y: 0.2, tamano: 0.5 };
+  const enviados = servidor({
+    'GET ': () => responder(video({ estado: 'LISTO_PARA_REVISAR', duracion: 64 })),
+    'GET /revision': () => responder(revision({ edicion: { ritmo: 'NORMAL', estilo: 'COLOR', color: '#ffe500', stickers: [s] } })),
+    'PUT /edicion': () => responder(revision()),
+  });
+  abrir('/videos/v1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Mito, en 0:00' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar Mito' }));
+  expect(screen.queryByRole('button', { name: 'Mover Mito' })).toBeNull();
+  await vi.waitFor(() => expect(enviados).toMatchObject([['PUT /edicion', { stickers: [] }]]));
+});
+
+test('los stickers nunca tapan los subtítulos ni los botones', () => {
+  const archivos = Object.keys(import.meta.glob('../../../backend/src/main/resources/stickers/*.png'));
+  for (const { nombre, proporcion } of [...CARTELES, ...DIBUJOS]) {
+    expect(archivos.some((a) => a.endsWith(`/${nombre}.png`)), nombre).toBe(true);
+    for (const [x, y] of [[0, 0], [1, 1]] as const) {
+      const s = acomodar({ nombre, ini: 0, dura: 2, x, y, tamano: 0.7 });
+      const alto = (0.7 * proporcion * 9) / 16;
+      expect(s.y - alto / 2).toBeGreaterThanOrEqual(0.109);
+      expect(s.y + alto / 2).toBeLessThanOrEqual(0.631);
+      expect(s.x + 0.35).toBeLessThanOrEqual(0.891);
+    }
+  }
+  const primero = nuevo('idea', 3, []);
+  expect(nuevo('ojos', 3, [primero]).x).toBeLessThan(0.4);
+});
+
+test('cambia el nombre de un video', async () => {
+  const enviados = servidor({
+    'GET ': () => responder(video({ estado: 'TERMINADO' })),
+    'PATCH ': () => responder(video({ estado: 'TERMINADO', titulo: 'Apego seguro' })),
+  });
+  abrir('/videos/v1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Cambiar el nombre' }));
+  fireEvent.change(screen.getByLabelText('Nombre del video'), { target: { value: 'Apego seguro ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+  expect(await screen.findByRole('heading', { name: 'Apego seguro' })).toBeTruthy();
+  expect(enviados).toEqual([['PATCH ', { titulo: 'Apego seguro' }]]);
+});
+
+test('muestra las métricas y la próxima idea', async () => {
+  const metricas = { terminados: 1, duracion: 25.7, silencio: 200, porGrabar: 3, proxima: { titulo: 'El superyó', materia: 'Psicoanálisis' }, apuntes: 2, materias: 1 };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    responder(url === '/api/metricas' ? metricas : url === '/api/videos' ? [video({ estado: 'TERMINADO' })] : {})));
+  abrir('/videos');
+  expect(await screen.findByText('video terminado')).toBeTruthy();
+  expect(screen.getByText('26 s para publicar')).toBeTruthy();
+  expect(screen.getByText('3 min 20 s')).toBeTruthy();
+  expect(screen.getByText('El superyó')).toBeTruthy();
+  expect([59.4, 60, 3900].map(tiempo)).toEqual(['59 s', '1 min', '1 h 5 min']);
 });
 
 test('avisa hasta cuándo se puede cambiar un video terminado', async () => {

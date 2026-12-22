@@ -33,10 +33,35 @@ export interface Palabra {
   confianza: number;
 }
 
+/** Tiene que coincidir con Sticker.java. */
+export interface Sticker {
+  nombre: string;
+  /** Cuándo aparece, en segundos del original: si cambia el ritmo, sigue en la misma palabra. */
+  ini: number;
+  /** Cuánto se ve, en segundos del video final. */
+  dura: number;
+  /** Centro y ancho, como fracción del video. */
+  x: number;
+  y: number;
+  tamano: number;
+}
+
+/** Los tiempos van en segundos. */
+export interface Metricas {
+  terminados: number;
+  duracion: number;
+  silencio: number;
+  porGrabar: number;
+  proxima: { titulo: string; materia: string | null } | null;
+  apuntes: number;
+  materias: number;
+}
+
 export interface Edicion {
   ritmo: 'SUAVE' | 'NORMAL' | 'AGIL';
   estilo: 'COLOR' | 'MARCADOR' | 'CAJA';
   color: string;
+  stickers: Sticker[];
 }
 
 /** Inicio y fin de una parte que queda en el video. */
@@ -69,6 +94,14 @@ export async function listarVideos(signal?: AbortSignal): Promise<Video[]> {
 
 export async function verVideo(id: string, signal?: AbortSignal): Promise<Video> {
   return leer(`/api/videos/${id}`, signal);
+}
+
+export async function renombrarVideo(id: string, titulo: string): Promise<Video> {
+  return (await enviar('PATCH', `/api/videos/${id}`, { titulo })).json();
+}
+
+export async function verMetricas(signal?: AbortSignal): Promise<Metricas> {
+  return leer('/api/metricas', signal);
 }
 
 export async function verRevision(id: string, signal?: AbortSignal): Promise<Revision> {

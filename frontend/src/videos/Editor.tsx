@@ -7,11 +7,14 @@ import {
   guardarEdicion,
   type Palabra,
   type Revision,
+  type Sticker,
   type Video,
   verRevision,
 } from './api';
 import { BOTON_BORDE, BOTON_LLENO } from '../comun/botones';
-import { enParrafos, reloj } from './tiempos';
+import { AjustesSticker, PanelStickers } from './PanelStickers';
+import { nuevo } from './stickers';
+import { aOriginal, enParrafos, aFinal, reloj } from './tiempos';
 import { VistaPrevia } from './VistaPrevia';
 
 /** Por debajo de esto conviene mirar si entendió bien. */
@@ -28,6 +31,9 @@ const COLORES = {
   '#ffb066': 'Naranja',
 } as const;
 
+/** Mientras arrastra un sticker no se guarda cada paso, en milisegundos. */
+const ESPERA_STICKERS = 400;
+
 const sinSignos = (t: string) => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 
 export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }) {
@@ -41,11 +47,20 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
   const reproductor = useRef<HTMLVideoElement>(null);
   /** Los cambios se guardan de a uno y en orden. */
   const fila = useRef<Promise<unknown>>(Promise.resolve());
+  const [stickers, setStickers] = useState<Sticker[]>([]);
+  const [elegido, setElegido] = useState(-1);
+  /** Lo último que eligió, aunque todavía no se haya guardado. */
+  const edicion = useRef<Edicion | null>(null);
+  const pendiente = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     const control = new AbortController();
     verRevision(id, control.signal)
-      .then(setRevision)
+      .then((r) => {
+        edicion.current = r.edicion;
+        setStickers(r.edicion.stickers);
+        setRevision(r);
+      })
       .catch(() => {
         if (!control.signal.aborted) setFallo('No se pudo abrir este video. Revisá la conexión y volvé a entrar.');
       });
@@ -64,6 +79,16 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
     return fila.current;
   }, []);
 
+  const guardarTodo = useCallback(() => {
+    clearTimeout(pendiente.current);
+    pendiente.current = undefined;
+    const e = edicion.current;
+    if (e) void guardar(() => guardarEdicion(id, e));
+  }, [guardar, id]);
+
+  // Si sale antes de que se guarde el último movimiento, se guarda al salir.
+  useEffect(() => () => void (pendiente.current && guardarTodo()), [guardarTodo]);
+
   const parrafos = useMemo(() => enParrafos(revision?.palabras ?? []), [revision?.palabras]);
 
   if (!revision) {
@@ -75,9 +100,38 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
   }
 
   const elegir = (cambio: Partial<Edicion>) => {
-    const edicion = { ...revision.edicion, ...cambio };
-    setRevision({ ...revision, edicion }); // Se ve al instante; los cortes llegan con la respuesta.
-    void guardar(() => guardarEdicion(id, edicion));
+    edicion.current = { ...revision.edicion, stickers, ...cambio };
+    setRevision({ ...revision, edicion: edicion.current }); // Se ve al instante; los cortes llegan con la respuesta.
+    guardarTodo();
+  };
+
+  const cambiarStickers = (lista: Sticker[]) => {
+    setStickers(lista);
+    edicion.current = { ...revision.edicion, stickers: lista };
+    clearTimeout(pendiente.current);
+    pendiente.current = setTimeout(guardarTodo, ESPERA_STICKERS);
+  };
+  const cambiarSticker = (n: number, s: Sticker) => cambiarStickers(stickers.map((x, i) => (i === n ? s : x)));
+
+  const ponerSticker = (nombre: string) => {
+    const v = reproductor.current;
+    v?.pause();
+    // Cerca del final casi no se llegaría a ver.
+    const t = Math.min(aFinal(v?.currentTime ?? 0, revision.tramos), Math.max(0, revision.duracionFinal - 1));
+    const ini = aOriginal(t, revision.tramos);
+    if (v) v.currentTime = ini + 0.01;
+    cambiarStickers([...stickers, nuevo(nombre, ini, stickers)]);
+    setElegido(stickers.length);
+    // En el celular la vista previa queda arriba, fuera de la pantalla.
+    v?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
+
+  const abrirSticker = (n: number) => {
+    const v = reproductor.current;
+    v?.pause();
+    if (v) v.currentTime = stickers[n]!.ini + 0.01;
+    setElegido(n);
+    v?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   };
 
   const abrir = (p: Palabra) => {
@@ -99,6 +153,7 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
   const armar = async () => {
     setArmando(true);
     setFallo('');
+    if (pendiente.current) guardarTodo();
     await fila.current;
     try {
       await armarVideo(id);
@@ -110,19 +165,39 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
   };
 
   const original = video.duracion ?? 0;
-  const { edicion } = revision;
+  const actual = revision.edicion;
+  const ajustado = stickers[elegido];
   return (
     <div className="flex flex-col gap-8 md:flex-row md:items-start md:gap-10">
       <div className="md:sticky md:top-12">
-        <VistaPrevia id={id} revision={revision} reproductor={reproductor} alDecir={setActiva} />
+        <VistaPrevia
+          id={id}
+          revision={revision}
+          reproductor={reproductor}
+          alDecir={setActiva}
+          stickers={stickers}
+          elegido={elegido}
+          alElegir={setElegido}
+          alCambiar={cambiarSticker}
+        />
+        {ajustado && (
+          <AjustesSticker
+            sticker={ajustado}
+            alCambiar={(s) => cambiarSticker(elegido, s)}
+            alQuitar={() => {
+              cambiarStickers(stickers.filter((_, i) => i !== elegido));
+              setElegido(-1);
+            }}
+          />
+        )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-7">
-        <Opciones titulo="Ritmo" nombre="ritmo" opciones={RITMOS} valor={edicion.ritmo} alElegir={(ritmo) => elegir({ ritmo })}>
+        <Opciones titulo="Ritmo" nombre="ritmo" opciones={RITMOS} valor={actual.ritmo} alElegir={(ritmo) => elegir({ ritmo })}>
           {original - revision.duracionFinal >= 1
             ? `Sin los silencios, pasa de ${reloj(original)} a ${reloj(revision.duracionFinal)}.`
             : 'Casi no hay silencios para sacar.'}
         </Opciones>
-        <Opciones titulo="Subtítulos" nombre="estilo" opciones={ESTILOS} valor={edicion.estilo} alElegir={(estilo) => elegir({ estilo })}>
+        <Opciones titulo="Subtítulos" nombre="estilo" opciones={ESTILOS} valor={actual.estilo} alElegir={(estilo) => elegir({ estilo })}>
           <span className="flex flex-wrap gap-1">
             {Object.entries(COLORES).map(([color, nombre]) => (
               <label
@@ -134,7 +209,7 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
                   type="radio"
                   name="color"
                   aria-label={nombre}
-                  checked={edicion.color === color}
+                  checked={actual.color === color}
                   onChange={() => elegir({ color })}
                   className="sr-only"
                 />
@@ -143,6 +218,8 @@ export function Editor({ video, alArmar }: { video: Video; alArmar: () => void }
             ))}
           </span>
         </Opciones>
+
+        <PanelStickers stickers={stickers} tramos={revision.tramos} elegido={elegido} alPoner={ponerSticker} alAbrir={abrirSticker} />
 
         <section aria-label="Lo que se dijo">
           <h2 className="mb-1 font-titulo text-2xl font-semibold">Texto</h2>

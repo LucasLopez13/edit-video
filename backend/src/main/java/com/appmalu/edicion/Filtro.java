@@ -17,11 +17,32 @@ final class Filtro {
 	private Filtro() {
 	}
 
-	/** Imagen vertical, a 30 cuadros, cortada y con subtítulos. Sale por [v]. */
-	static String video(Cortes cortes, boolean hdr, String subtitulos) {
+	/** Cuánto tarda en acomodarse un sticker que aparece, en segundos. Igual que en StickersEncima.tsx. */
+	private static final double SALTO = 0.22;
+
+	/**
+	 * Imagen vertical, a 30 cuadros, cortada, con stickers y con los subtítulos encima. Sale por [v].
+	 * Las imágenes de los stickers son las entradas 1 en adelante, en el mismo orden.
+	 */
+	static String video(Cortes cortes, boolean hdr, List<Sticker> stickers, String subtitulos) {
 		return "[0:v:0]fps=" + Cortes.FPS + ":start_time=0,select='" + elegidos(cortes.tramos()) + "',setpts=N/" + Cortes.FPS + "/TB,"
 				+ "scale=1080:1920:force_original_aspect_ratio=increase:flags=bicubic,crop=1080:1920,setsar=1"
-				+ (hdr ? FFmpeg.HDR_A_SDR : "") + ",format=yuv420p," + subtitulos + "[v]";
+				+ (hdr ? FFmpeg.HDR_A_SDR : "") + ",format=yuv420p" + stickers(cortes, stickers) + "," + subtitulos + "[v]";
+	}
+
+	/** Cada uno se apoya sobre el resultado del anterior. Sube apenas al aparecer. */
+	private static String stickers(Cortes cortes, List<Sticker> stickers) {
+		StringBuilder s = new StringBuilder();
+		for (int i = 0; i < stickers.size(); i++) {
+			Sticker k = stickers.get(i);
+			double ini = cortes.remapear(k.ini());
+			s.append(String.format(Locale.ROOT, "[b%1$d];\n"
+					+ "[%2$d:v]scale=%3$d:-2:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=yuva420p[s%1$d];\n"
+					+ "[b%1$d][s%1$d]overlay=x='%4$.1f-w/2':y='%5$.1f-h/2+90*pow(max(0,1-(t-%6$.3f)/%7$.2f),2)'"
+					+ ":enable='gte(t,%6$.3f)*lt(t,%8$.3f)'", i, i + 1, Math.round(k.tamano() * 540) * 2, k.x() * 1080,
+					k.y() * 1920, ini, SALTO, ini + k.dura()));
+		}
+		return s.toString();
 	}
 
 	/** Suma de a mitades, entre paréntesis: FFmpeg rechaza más de unas 100 sumas seguidas. */

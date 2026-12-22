@@ -110,7 +110,7 @@ class CortesTest {
 	@Test
 	void conMuchosCortesLaSumaVaAgrupada() {
 		var tramos = java.util.stream.IntStream.range(0, 400).mapToObj((i) -> new Tramo(i * 45, i * 45 + 18)).toList();
-		String filtro = Filtro.video(new Cortes(tramos), false, "null");
+		String filtro = Filtro.video(new Cortes(tramos), false, List.of(), "null");
 		String suma = filtro.substring(filtro.indexOf('\'') + 1, filtro.lastIndexOf('\''));
 		assertThat(suma.split("between", -1)).hasSize(401);
 		int[] sumasPorNivel = new int[50];
